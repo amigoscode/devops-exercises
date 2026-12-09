@@ -240,7 +240,7 @@ func (m *model) onOpDone(msg opDoneMsg) tea.Cmd {
 		sp.Started = true
 		m.prog.Last = s.Key()
 		_ = m.prog.Save()
-		cmds = append(cmds, tea.ExecProcess(m.ops.Shell(s, m.shellBanner(s)), func(error) tea.Msg { return shellDoneMsg{sec: s} }))
+		cmds = append(cmds, tea.Exec(m.ops.Shell(s, m.shellBanner(s)), func(error) tea.Msg { return shellDoneMsg{sec: s} }))
 
 	case "verify":
 		if msg.err == errNotStarted {

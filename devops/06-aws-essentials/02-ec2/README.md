@@ -39,15 +39,13 @@ fixed address with an **Elastic IP**.
 
 ## How to use this set
 
-From the `devops/06-aws-essentials/` folder:
+From any folder:
 
 ```bash
-./course.sh start  02-ec2    # makes sure you have a default VPC (see below)
-./course.sh verify 02-ec2    # check your work
-./course.sh stop   02-ec2    # terminate the server, release the Elastic IP, delete the rest
+amigos aws start  02-ec2    # makes sure you have a default VPC (see below)
+amigos aws verify 02-ec2    # check your work
+amigos aws stop   02-ec2    # terminate the server, release the Elastic IP, delete the rest
                              # (your key pair amigos-key is kept - every later section uses it)
-
-# Windows (PowerShell or Command Prompt): course.cmd instead of ./course.sh
 ```
 
 `start` checks that your account has a **default VPC** - the network new servers go
@@ -60,7 +58,7 @@ Sign in to the console as **root** for this section, region **us-east-1**. Secti
 > **$0.01/hour**, its public IP **$0.005/hour**, and the Elastic IP in 3.1 another
 > **$0.005/hour** - roughly **2 cents an hour** for everything, about **$15 a month**
 > if you forget it. Free plan credits cover it, but **do the whole section in one
-> sitting, then run `./course.sh stop 02-ec2`**. A *stopped* instance still pays
+> sitting, then run `amigos aws stop 02-ec2`**. A *stopped* instance still pays
 > for its disk and IPs - only terminating stops the bill. The checker lists anything
 > still running at the end of every check.
 
@@ -288,7 +286,7 @@ config as `amigos-web`'s `HostName` - for good this time - and `ssh amigos-web`.
 **3.2 (drill)** Stop and start the instance again. The address stays the same, so
 `ssh amigos-web` just works - and the container is back too.
 
-**3.3 (drill)** Clean up and look: `./course.sh stop 02-ec2`, then the **EC2
+**3.3 (drill)** Clean up and look: `amigos aws stop 02-ec2`, then the **EC2
 dashboard** shows 0 running instances and 0 Elastic IPs (in us-east-1 - check the
 region). Make this a habit after every section. Keep `amigos-key.pem` and your
 `~/.ssh/config` - the next sections add their servers to it. (Remove the

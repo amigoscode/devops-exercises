@@ -40,15 +40,13 @@ out to the internet - a **NAT gateway** - without letting anyone in.
 
 ## How to use this set
 
-From the `devops/06-aws-essentials/` folder:
+From any folder:
 
 ```bash
-./course.sh start  06-vpc   # checks you have amigos-key - you build the rest
-./course.sh verify 06-vpc   # check your work
-./course.sh stop   06-vpc   # delete amigos-vpc and everything inside it,
+amigos aws start  06-vpc   # checks you have amigos-key - you build the rest
+amigos aws verify 06-vpc   # check your work
+amigos aws stop   06-vpc   # delete amigos-vpc and everything inside it,
                             # the NAT gateway and its Elastic IP (amigos-key is kept)
-
-# Windows (PowerShell or Command Prompt): course.cmd instead of ./course.sh
 ```
 
 You need your key pair `amigos-key` and the `Host amigos-*` block in `~/.ssh/config`
@@ -61,7 +59,7 @@ section is in the **VPC** console: search for *VPC* in the top bar.
 > $0.005 for its Elastic IP - about **$36 a month** if you forget it - and it bills
 > even when nothing uses it. With the two servers, Tier 3 is about **7 cents an
 > hour**. Tiers 1 and 2 cost only the servers. **Do Tier 3 in one sitting, then run
-> `./course.sh stop 06-vpc`.**
+> `amigos aws stop 06-vpc`.**
 
 ---
 
@@ -207,7 +205,7 @@ sudo dnf install -y htop              # packages install now
 The internet sees the NAT gateway's IP, not the server's - `amigos-app` still has no
 public IP, and nobody out there can open a connection to it.
 
-**3.4 (drill)** Clean up and look: `./course.sh stop 06-vpc`, then VPC → **NAT
+**3.4 (drill)** Clean up and look: `amigos aws stop 06-vpc`, then VPC → **NAT
 gateways** (**Deleted**), EC2 → **Elastic IPs** (empty) and VPC → **Your VPCs** (only
 the default VPC is left). Remove the `amigos-bastion` and `amigos-app` blocks from
 your config if you like.

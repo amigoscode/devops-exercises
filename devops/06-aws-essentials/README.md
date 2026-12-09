@@ -31,23 +31,27 @@ they are configured - and grades it.
 
 ## How to use this set
 
-**macOS, Linux, WSL, Git Bash, Codespaces**
+You need the **`amigos`** command ([install it](../../README.md#-start-here-the-academy) -
+one line) and Docker running. Then, from any folder:
 
 ```bash
-# from the devops/06-aws-essentials/ folder
-./course.sh login                      # once per session: sign the checker in
-./course.sh start  01-account-safety   # set up what the section needs
+amigos aws login                      # once per session: sign the checker in
+amigos aws start  01-account-safety   # set up what the section needs
 #   ...build it in the AWS console, then:
-./course.sh verify 01-account-safety   # check your work
-./course.sh reset  01-account-safety   # delete what the section created, start fresh
-./course.sh stop   01-account-safety   # delete everything the section created
-./course.sh whoami                     # which account is the checker signed in to?
-./course.sh logout                     # forget the sign-in
+amigos aws verify 01-account-safety   # check your work
+amigos aws reset  01-account-safety   # delete what the section created, start fresh
+amigos aws stop   01-account-safety   # delete everything the section created
+amigos aws whoami                     # which account is the checker signed in to?
+amigos aws logout                     # forget the sign-in
+amigos aws                            # every section, with your progress
 ```
 
-**Windows (PowerShell or Command Prompt)**: the same commands with `course.cmd`
-instead of `./course.sh`. Windows has no `bash`, so `course.cmd` runs the same
-script inside a tiny throwaway container wired to your Docker.
+`01-account-safety`, `account` and `1` all mean the same section. The commands are
+the same on Windows: there `amigos` runs the checker inside a tiny throwaway container
+wired to your Docker.
+
+**Working from a clone of this repo?** `./course.sh` (Windows: `course.cmd`) in this
+folder takes the same commands: `./course.sh verify 01-account-safety`.
 
 ## Build it, check it, delete it
 

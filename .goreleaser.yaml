@@ -1,0 +1,87 @@
+# Release builds of the amigos command (academy/), with every course packed inside.
+#
+# Released by pushing a tag:   git tag v1.0.0 && git push origin v1.0.0
+# (.github/workflows/release.yml runs GoReleaser). Try it locally without publishing:
+#   docker run --rm -v "$PWD:/src" -w /src goreleaser/goreleaser release --snapshot --clean
+version: 2
+project_name: amigos
+
+before:
+  hooks:
+    # Copy the committed courses into academy/content, which -tags embedcontent packs.
+    - bash academy/build.sh --content-only
+
+builds:
+  - id: amigos
+    dir: academy
+    main: .
+    binary: amigos
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    tags: [embedcontent]
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.commit={{ .ShortCommit }}
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+
+archives:
+  # amigos_darwin_arm64.tar.gz, amigos_windows_amd64.zip, ... - the names install.sh,
+  # install.ps1 and `amigos update` download.
+  - name_template: "amigos_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [none*]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github
+  filters:
+    exclude: ["^docs", "^chore"]
+
+release:
+  name_template: "amigos {{ .Version }}"
+  footer: |
+    **Install or update**
+
+    macOS / Linux / WSL:  `curl -fsSL https://raw.githubusercontent.com/amigoscode/devops-exercises/main/install.sh | sh`
+    Windows (PowerShell): `irm https://raw.githubusercontent.com/amigoscode/devops-exercises/main/install.ps1 | iex`
+    Already installed:    `amigos update`
+
+# Homebrew (brew install amigoscode/tap/amigos) and Scoop (scoop install amigos) are
+# published only when their tokens are set as repository secrets - see academy/README.md.
+homebrew_casks:
+  - name: amigos
+    repository:
+      owner: amigoscode
+      name: homebrew-tap
+      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+    skip_upload: '{{ if eq (envOrDefault "HOMEBREW_TAP_TOKEN" "") "" }}true{{ else }}false{{ end }}'
+    homepage: https://github.com/amigoscode/devops-exercises
+    description: Amigoscode Academy - hands-on, auto-graded Linux, Docker, AWS, Git and SQL exercises
+    binaries: [amigos]
+    generate_completions_from_executable:
+      executable: amigos
+      args: [completion]
+      shells: [bash, zsh, fish]
+    hooks:
+      post:
+        # The binary is not notarised; let macOS run it without a Gatekeeper prompt.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/amigos"]
+          end
+
+scoops:
+  - name: amigos
+    repository:
+      owner: amigoscode
+      name: scoop-bucket
+      token: '{{ envOrDefault "SCOOP_BUCKET_TOKEN" "" }}'
+    skip_upload: '{{ if eq (envOrDefault "SCOOP_BUCKET_TOKEN" "") "" }}true{{ else }}false{{ end }}'
+    homepage: https://github.com/amigoscode/devops-exercises
+    description: Amigoscode Academy - hands-on, auto-graded Linux, Docker, AWS, Git and SQL exercises
+    license: Proprietary

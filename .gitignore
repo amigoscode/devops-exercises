@@ -4,3 +4,8 @@ sandbox/
 .DS_Store
 scripts/
 my-journey/progress.json
+
+# amigos release builds
+/dist/
+/academy/content/*
+!/academy/content/.keep

@@ -554,7 +554,7 @@ func (m *model) shellBanner(s *Section) string {
 		where = "a terminal wired to your real Docker"
 	}
 	if s.Course.AWS {
-		where = "a terminal for checking your AWS account. Build in the AWS console, type check here (sign in once with ./course.sh login)"
+		where = "a terminal for checking your AWS account. Build in the AWS console, type check here (sign in once: type login)"
 	}
 	b = append(b, margin+sMuted.Render("You are in "+where+"."), "")
 	if len(s.Tasks) > 0 {

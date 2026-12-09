@@ -15,13 +15,29 @@ Everything happens in **one terminal app**: browse the courses, read each lesson
 open a real sandbox with one key, and get graded the moment you leave it. Your
 progress is tracked for you.
 
+**Install it** - one line, then the `amigos` command works in any terminal:
+
 ```bash
-./academy.sh        # macOS, Linux, WSL, Git Bash, GitHub Codespaces
-academy.cmd         # Windows (PowerShell or Command Prompt)
+# macOS, Linux, WSL
+curl -fsSL https://raw.githubusercontent.com/amigoscode/devops-exercises/main/install.sh | sh
 ```
 
-**Docker is the only thing you install.** The first run builds the app (about a
-minute); after that it starts instantly.
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/amigoscode/devops-exercises/main/install.ps1 | iex
+```
+
+```bash
+amigos              # open the Academy
+amigos doctor       # check that Docker is ready
+```
+
+Every course is inside the command, so there is nothing to clone. Besides `amigos`
+you need [Docker](https://docs.docker.com/get-docker/), running. `amigos update`
+gets new courses and sections when they are published.
+
+Working in a fork or a Codespace? `./academy.sh` (Windows: `academy.cmd`) opens the
+same Academy straight from your copy of the repo - see [Your own copy](#-your-own-copy-fork-work-sync).
 
 ![Browse: courses on the left, sections on the right](academy/docs/home.png)
 
@@ -58,46 +74,111 @@ minute); after that it starts instantly.
 | `n` / `p` | next / previous section |
 | `?` | all keys |
 
-Progress is saved to [`my-journey/progress.json`](my-journey/) - commit it to your
-fork with your notes and it becomes part of your portfolio.
+Progress is saved to `~/.amigos/my-journey/progress.json` - or, when you run the
+Academy from a clone of your fork, to [`my-journey/progress.json`](my-journey/) in it
+(see [Your own copy](#-your-own-copy-fork-work-sync) to put it on GitHub).
+
+### From the command line
+
+Everything the Academy does also works as a plain command - handy when you would
+rather keep your own terminal, or script it:
+
+```bash
+amigos list                  # every course, with your progress
+amigos linux                 # one course's sections
+amigos linux start 1         # open section 1's sandbox (it is checked when you exit)
+amigos linux verify          # check your work - ✅ / ❌ for every task
+amigos linux read 2          # the lesson, in the terminal
+amigos aws login             # AWS Essentials: sign the checker in to your account
+amigos aws verify vpc        # a section by number, name or part of it: 6, 06-vpc, vpc
+amigos progress              # how far you are, and what to do next
+amigos help                  # every command
+```
+
+`amigos completion bash|zsh|fish|powershell` sets up tab completion, and `verify`
+exits with 0 only when every check passes (`--json` for machine-readable results).
 
 ---
 
-## 🚀 Getting started (your own copy + zero install)
+## 🍴 Your own copy: fork, work, sync
 
-You'll keep **your own copy** of these exercises, and still be able to pull in new
-content whenever it's added.
+Installing `amigos` is all you need to do the exercises. Fork the repo as well if you
+want **your own copy on GitHub**: your notes and progress committed next to the
+exercises, a public record of your journey, and new content pulled in with one click.
 
-### Step 1 - Fork it (your copy)
+### 1 - Fork it
 
-[**Fork this repository**](https://github.com/amigoscode/devops-exercises/fork) →
-this creates `your-username/devops-exercises`, which is yours to keep.
+Open [**github.com/amigoscode/devops-exercises/fork**](https://github.com/amigoscode/devops-exercises/fork)
+→ keep the name → **Create fork**. You now have `YOUR-USERNAME/devops-exercises`.
 
-### Step 2 - Open it in GitHub Codespaces (nothing to install)
+### 2 - Open your fork
 
-On **your fork**: **Code → Codespaces → Create codespace on main**.
-
-Wait ~1-2 min while it provisions Docker and pre-builds the Academy (handled by the
-included [`.devcontainer`](.devcontainer/devcontainer.json)), then in the terminal:
+**In the browser (nothing to install):** on your fork, **Code → Codespaces → Create
+codespace on main**. It provisions Docker and pre-builds the Academy in 1-2 minutes
+(see [`.devcontainer`](.devcontainer/devcontainer.json)), then in its terminal:
 
 ```bash
 ./academy.sh
 ```
 
-Prefer your own machine? Install [Docker](https://docs.docker.com/get-docker/), then:
+**On your machine:** install [Docker](https://docs.docker.com/get-docker/) and
+[`amigos`](#-start-here-the-academy), then clone your fork:
 
 ```bash
 git clone https://github.com/YOUR-USERNAME/devops-exercises.git
 cd devops-exercises
-./academy.sh          # Windows: academy.cmd
+amigos              # inside your clone, amigos uses the clone - not its own copy
 ```
 
-### Step 3 - Get new exercises later (one click)
+Run from inside the clone, `amigos` reads the courses from it and saves your progress
+to `my-journey/progress.json` in it. (No `amigos`?
+`./academy.sh` - Windows: `academy.cmd` - opens the same Academy from the clone.)
 
-When new courses or fixes are published, open your fork on GitHub and click
-**Sync fork → Update branch**. Because your work lives in a git-ignored `~/sandbox`,
-updates merge cleanly - you never lose progress. New sections appear in the Academy
-automatically.
+### 3 - Save your work to your fork
+
+Write your notes in [`my-journey/`](my-journey/) (`progress.md`, or any files you
+like), then:
+
+```bash
+git add my-journey
+git add -f my-journey/progress.json    # optional: your ✔ progress too (git ignores it by default)
+git commit -m "Finished Linux 03"
+git push
+```
+
+### 4 - Get new exercises (sync your fork)
+
+When new courses, sections or fixes are published, bring them into your fork - any of
+these three ways:
+
+- **On GitHub (one click):** open your fork → **Sync fork** → **Update branch**. Then,
+  in your clone, `git pull`.
+- **With the GitHub CLI:**
+
+  ```bash
+  gh repo sync YOUR-USERNAME/devops-exercises    # updates your fork on GitHub
+  git pull                                       # and your clone
+  ```
+
+- **With plain git** (set the original repo up as `upstream` once):
+
+  ```bash
+  git remote add upstream https://github.com/amigoscode/devops-exercises.git   # once
+  git fetch upstream
+  git merge upstream/main
+  git push
+  ```
+
+New sections show up in the Academy the next time you open it.
+
+**Why syncing never conflicts:** your exercise work lives in the sandboxes
+(`~/sandbox` in each container, or the git-ignored `sandbox/` folders), and your notes
+and progress live in [`my-journey/`](my-journey/), which upstream never changes. If you
+did edit an exercise file yourself and the merge stops on a conflict, keep the
+published version: `git checkout --theirs <file> && git add <file> && git commit`.
+
+Not using a fork? `amigos update` is all you need - it fetches the newest version,
+new courses included.
 
 ### 📓 Document your journey
 
@@ -121,6 +202,7 @@ The courses are grouped into three tracks, each in its own folder.
 | 03 | [Linux for Professionals](devops/03-linux-for-professionals/) | ✅ 5 sections, fully tested |
 | 04 | [Shell Scripting](devops/04-shell-scripting/) | ✅ 5 sections, fully tested |
 | 05 | [Docker for Professionals](devops/05-docker/) | ✅ 6 sections + 3 capstones (full-stack, microservices, real-app review), fully tested |
+| 06 | [AWS Essentials](devops/06-aws-essentials/) | ✅ 6 sections in your own AWS account (account safety, EC2, IAM, S3, EBS and AMIs, VPC), more coming |
 
 ### [Git](git/)
 
@@ -137,7 +219,7 @@ The courses are grouped into three tracks, each in its own folder.
 | 03 | [Advanced Databases](sql/03-advanced-databases/) | ✅ 10 sections: indexes, transactions, window functions, triggers, security |
 | 04 | [Database Design & Implementation](sql/04-database-design/) | ✅ modelling, normalization, design exercises |
 
-More courses (Git for Professionals, CI/CD, AWS) will be added with the same format.
+More courses (Git for Professionals, CI/CD) will be added with the same format.
 
 ## How the exercises work
 
@@ -147,22 +229,30 @@ More courses (Git for Professionals, CI/CD, AWS) will be added with the same for
   query with `\w 1.1.sql`, type `:check` to grade it (`:questions` shows the questions
   again), and the grader runs it against an untouched copy of the data. The **Docker** course is the exception: Docker itself is the
   subject, so you run `docker` against your own daemon and the grader inspects the
-  real containers, images and volumes you created.
+  real containers, images and volumes you created. **AWS Essentials** goes one step
+  further: you build in your own AWS account, in the console, and the checker reads
+  the account with the AWS CLI (in Docker) - every section ends with `stop`, which
+  deletes what you built so nothing keeps billing.
 - **Three tiers per section**: warm-up → core → a real-world challenge.
 - **Auto-graded**: each section ships a `verify.sh` that scores your work.
 - **Solutions included**: stuck? every section has a `solutions.md` - but try first.
 
-## Docker course without the Academy
+## Without the Academy
 
-The Docker course also ships a standalone launcher (`./course.sh` / `course.cmd`) if
-you'd rather type the commands yourself - see its [README](devops/05-docker/).
+Every command in the Academy is also a plain command - see
+[From the command line](#from-the-command-line). From a clone, the Docker and AWS
+courses also keep their own launchers (`./course.sh` / `course.cmd` in the course
+folder).
 
 ## Repository layout
 
 ```
 devops-exercises/
-├── academy.sh / academy.cmd  # ▶ start here: the terminal app for every course
-├── academy/                  # the Academy's source (Go + Charm), built in Docker
+├── install.sh / install.ps1  # ▶ the one-line installers for the amigos command
+├── academy.sh / academy.cmd  # the Academy from a clone (built and run in Docker)
+├── academy/                  # the Academy / amigos source (Go + Charm)
+├── .goreleaser.yaml          # release builds: every course packed into amigos
+├── .github/workflows/        # CI on macOS/Linux/Windows, releases on a v* tag
 ├── .devcontainer/            # Codespaces config (Docker-in-Docker, Academy pre-built)
 ├── my-journey/               # your notes & progress.json (commit to your fork)
 ├── devops/                   # a track (one folder per track)
@@ -170,7 +260,8 @@ devops-exercises/
 │   │   ├── Dockerfile          # the shared Ubuntu exercise image
 │   │   └── NN-topic/           # each section: README, seed.sh, verify.sh, solutions.md
 │   ├── ...
-│   └── 05-docker/              # host-Docker course: runner.sh + course.sh launchers
+│   ├── 05-docker/              # host-Docker course: runner.sh + course.sh launchers
+│   └── 06-aws-essentials/      # your own AWS account: runner.sh + the AWS CLI checker
 ├── git/
 │   └── 01-git-github-fundamentals/
 └── sql/                      # Ubuntu + PostgreSQL sandboxes that open in psql

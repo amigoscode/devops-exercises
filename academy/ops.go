@@ -16,10 +16,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 var errNotStarted = errors.New("not started")
@@ -106,9 +110,79 @@ func (o *Ops) States() map[string]string {
 	return m
 }
 
+// nativeBash: host-course runners (runner.sh) run in the local bash on macOS, Linux,
+// WSL and inside the academy container. Windows has no bash, so there the runner
+// runs in the course's own small runner image instead - exactly what course.cmd does.
+func nativeBash() bool {
+	if runtime.GOOS == "windows" {
+		return false
+	}
+	_, err := exec.LookPath("bash")
+	return err == nil
+}
+
+// RunnerCmd is the command that runs a host course's runner.sh with args. launcher is
+// what the runner prints in its hints ("amigos aws", or "academy" inside the app);
+// tty asks for an interactive terminal (aws login waits for a pasted code).
+func (o *Ops) RunnerCmd(c *Course, launcher string, tty bool, args ...string) (*exec.Cmd, error) {
+	if nativeBash() {
+		cmd := exec.Command("bash", append([]string{filepath.Join(c.Dir, "runner.sh")}, args...)...)
+		cmd.Dir = c.Dir
+		cmd.Env = append(os.Environ(), "COURSE_LAUNCHER="+launcher)
+		return cmd, nil
+	}
+	if err := o.ensureImage(c); err != nil {
+		return nil, err
+	}
+	courseCwd := "/"
+	if wd, err := os.Getwd(); err == nil {
+		if rel, err := filepath.Rel(c.Dir, wd); err == nil && !strings.HasPrefix(rel, "..") {
+			courseCwd = strings.TrimSuffix("/course/"+filepath.ToSlash(rel), "/.")
+		}
+	}
+	dargs := []string{"run", "--rm", "-i"}
+	if tty {
+		dargs = append(dargs, "-t")
+	}
+	dargs = append(dargs, "-e", "COURSE_LAUNCHER="+launcher, "-e", "COURSE_CWD="+courseCwd,
+		"-v", "/var/run/docker.sock:/var/run/docker.sock", "-v", c.Dir+":/course", "-w", "/course",
+		c.Image())
+	return exec.Command("docker", append(dargs, args...)...), nil
+}
+
 func (o *Ops) runner(c *Course, args ...string) (string, error) {
-	env := []string{"COURSE_LAUNCHER=academy"}
-	return run(c.Dir, env, "bash", append([]string{filepath.Join(c.Dir, "runner.sh")}, args...)...)
+	cmd, err := o.RunnerCmd(c, "academy", false, args...)
+	if err != nil {
+		return err.Error(), err
+	}
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+// bannerCmd prints a banner (the section's questions) on the terminal it is handed,
+// then runs the shell. It replaces an `sh -c 'printf ...; exec ...'` wrapper, so it
+// works the same on Windows, where there is no sh.
+type bannerCmd struct {
+	*exec.Cmd
+	banner string
+}
+
+func (b *bannerCmd) SetStdin(r io.Reader)  { b.Cmd.Stdin = r }
+func (b *bannerCmd) SetStdout(w io.Writer) { b.Cmd.Stdout = w }
+func (b *bannerCmd) SetStderr(w io.Writer) { b.Cmd.Stderr = w }
+func (b *bannerCmd) Run() error {
+	if b.Cmd.Stdout != nil {
+		fmt.Fprint(b.Cmd.Stdout, b.banner)
+	}
+	return b.Cmd.Run()
+}
+
+// RunInTerminal runs an interactive command on this process's own terminal.
+func RunInTerminal(c tea.ExecCommand) error {
+	c.SetStdin(os.Stdin)
+	c.SetStdout(os.Stdout)
+	c.SetStderr(os.Stderr)
+	return c.Run()
 }
 
 func (o *Ops) hostSandbox(s *Section) string {
@@ -200,14 +274,25 @@ func (o *Ops) Prepare(s *Section) error {
 // Shell is the interactive command the academy hands the terminal to. banner is
 // printed first (the section's questions); inside bash a `questions` command prints
 // it again, so the questions are never more than one word away.
-func (o *Ops) Shell(s *Section, banner string) *exec.Cmd {
+func (o *Ops) Shell(s *Section, banner string) *bannerCmd {
 	c := s.Course
-	wrap := func(args ...string) *exec.Cmd {
-		cmd := exec.Command("sh", append([]string{"-c", `printf '%s' "$ACADEMY_BANNER"; exec "$@"`, "sh"}, args...)...)
-		cmd.Env = append(os.Environ(), "ACADEMY_BANNER="+banner)
-		return cmd
+	wrap := func(args ...string) *bannerCmd {
+		return &bannerCmd{Cmd: exec.Command(args[0], args[1:]...), banner: banner}
 	}
 	qFile, qErr := o.writeScratch("questions.txt", banner)
+
+	if c.Kind == KindHost && !nativeBash() {
+		// Windows: a PowerShell in the course folder, with the same two commands.
+		self, _ := os.Executable()
+		ps := "function check { & " + psq(self) + " " + CourseAlias(c) + " verify " + s.Slug + " }; " +
+			"function questions { Get-Content " + psq(qFile) + " }"
+		if c.AWS {
+			ps += "; function login { & " + psq(self) + " aws login }; function whoami { & " + psq(self) + " aws whoami }"
+		}
+		cmd := wrap("powershell", "-NoLogo", "-NoExit", "-Command", ps)
+		cmd.Dir = c.Dir
+		return cmd
+	}
 
 	if c.Kind == KindHost {
 		// Docker course: a clean bash with our own rc (Alpine's rc files would
@@ -224,6 +309,10 @@ func (o *Ops) Shell(s *Section, banner string) *exec.Cmd {
 			// container itself. Send curl's localhost to the student's machine, so
 			// `curl localhost:8080` reaches the ports their containers publish.
 			rcText += "curl() { command curl --connect-to localhost::host.docker.internal: --connect-to 127.0.0.1::host.docker.internal: \"$@\"; }\n"
+		}
+		if c.AWS {
+			runner := "COURSE_LAUNCHER=academy bash " + shq(filepath.Join(c.Dir, "runner.sh"))
+			rcText += "login() { " + runner + " login; }\nwhoami() { " + runner + " whoami; }\n"
 		}
 		switch {
 		case s.Verify != "":
@@ -243,7 +332,7 @@ func (o *Ops) Shell(s *Section, banner string) *exec.Cmd {
 		}
 		// The lessons are written from the course folder (`cd sandbox/03-volumes/site`).
 		cmd.Dir = c.Dir
-		cmd.Env = append(cmd.Env, "SB="+sb)
+		cmd.Env = append(os.Environ(), "SB="+sb)
 		return cmd
 	}
 
@@ -288,7 +377,7 @@ exec bash --rcfile /tmp/academy.rc -i`
 // section's database (the PGDATABASE its seed.sh exported). Inside psql, :check
 // grades the work and :questions prints the questions; exit goes back. Returns nil
 // if the helper files can't be put in place, so the caller falls back to bash.
-func (o *Ops) psqlShell(name string, wrap func(...string) *exec.Cmd) *exec.Cmd {
+func (o *Ops) psqlShell(name string, wrap func(...string) *bannerCmd) *bannerCmd {
 	files := map[string]string{
 		"/tmp/academy-check": "cd ~/sandbox && bash /exercise/verify.sh\n" + checkFooter + "\n",
 		"/tmp/academy.psqlrc": `\set QUIET on
@@ -329,6 +418,9 @@ const checkFooter = `printf '\n  \033[2mKeep going - type exit when you are done
 
 // shq single-quotes s for bash.
 func shq(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// psq single-quotes s for PowerShell.
+func psq(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
 func (o *Ops) Verify(s *Section) (string, error) {
 	c := s.Course

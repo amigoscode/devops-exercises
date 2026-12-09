@@ -12,14 +12,14 @@ between "my data vanished" and a system you can trust.
 ## How to use this set
 
 ```bash
-# from the devops/05-docker/ folder or the repo root   (on Windows: course.cmd ...)
-./course.sh start  03-volumes
+# from any folder   (amigos docker shell <section> opens a terminal in the course folder)
+amigos docker start  03-volumes
 #   ...run the docker commands below in this terminal, then:
-./course.sh verify 03-volumes
-./course.sh reset  03-volumes
+amigos docker verify 03-volumes
+amigos docker reset  03-volumes
 
-# or from inside this folder, section name left out:
-#   ../course.sh verify
+# or from inside this section's sandbox folder, section name left out:
+#   amigos docker verify
 ```
 
 The seed creates a small website for you at

@@ -12,14 +12,14 @@ tools to diagnose and fix it.
 ## How to use this set
 
 ```bash
-# from the devops/05-docker/ folder or the repo root   (on Windows: course.cmd ...)
-./course.sh start  05-debugging
+# from any folder   (amigos docker shell <section> opens a terminal in the course folder)
+amigos docker start  05-debugging
 #   ...run the docker commands below in this terminal, then:
-./course.sh verify 05-debugging
-./course.sh reset  05-debugging
+amigos docker verify 05-debugging
+amigos docker reset  05-debugging
 
-# or from inside this folder, section name left out:
-#   ../course.sh verify
+# or from inside this section's sandbox folder, section name left out:
+#   amigos docker verify
 ```
 
 The seed leaves a misbehaving container called `buggy` running. Save your findings

@@ -21,14 +21,14 @@ image, and compose the stack.
 ## How to use this set
 
 ```bash
-# from the devops/05-docker/ folder or the repo root   (on Windows: course.cmd ...)
-./course.sh start  07-capstone
+# from any folder   (amigos docker shell <section> opens a terminal in the course folder)
+amigos docker start  07-capstone
 #   ...write the Dockerfile + compose file, bring the stack up, then:
-./course.sh verify 07-capstone
-./course.sh reset  07-capstone      # tears the stack down and re-seeds the starter files
+amigos docker verify 07-capstone
+amigos docker reset  07-capstone      # tears the stack down and re-seeds the starter files
 
-# or from inside this folder, section name left out:
-#   ../course.sh verify
+# or from inside this section's sandbox folder, section name left out:
+#   amigos docker verify
 ```
 
 The seed drops a full-stack app under `devops/05-docker/sandbox/07-capstone/`:

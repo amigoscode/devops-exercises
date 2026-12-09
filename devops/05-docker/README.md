@@ -31,82 +31,32 @@ build tools - if `docker` works in your terminal, you are ready.
 
 ## How to use this set
 
-Everything runs through one launcher script. Pick the line for your machine:
-
-**macOS, Linux, WSL, Git Bash, Codespaces**
-
-```bash
-# from the devops/05-docker/ folder
-./course.sh setup                 # once (optional): pre-pull the images the course uses
-./course.sh start  01-containers  # seed the scenario + print what to do
-#   ...run the docker commands from the section README in this terminal, then:
-./course.sh verify 01-containers  # grade your work
-./course.sh reset  01-containers  # remove this section's artifacts and start fresh
-./course.sh stop   01-containers  # clean everything this section created
-```
-
-**Windows (PowerShell or Command Prompt)**
-
-```powershell
-# from the devops\05-docker\ folder - same commands, course.cmd instead of ./course.sh
-course.cmd setup
-course.cmd start  01-containers
-course.cmd verify 01-containers
-course.cmd reset  01-containers
-course.cmd stop   01-containers
-```
-
-Windows has no `bash`, so `course.cmd` runs the same scripts inside a tiny
-throwaway container wired to *your* Docker daemon. It builds that helper image
-once, on your first command, and everything it seeds and grades is the real
-Docker state on your machine - identical to what Mac and Linux students see.
-
-You do not have to type the full section name. These are all the same command:
+You need the **`amigos`** command ([install it](../../README.md#-start-here-the-academy) -
+one line) and Docker running. Then, from any folder:
 
 ```bash
-./course.sh verify 01-containers
-./course.sh verify containers
-./course.sh verify 1
+amigos docker shell  01-containers   # set the section up and open a terminal in the course
+                                     # folder - the lesson's paths start there; `check` grades,
+                                     # and your work is checked again when you `exit`
+amigos docker start  01-containers   # or: only seed the scenario and print what to do
+amigos docker verify 01-containers   # grade your work (from any terminal)
+amigos docker reset  01-containers   # remove this section's artifacts and start fresh
+amigos docker stop   01-containers   # clean everything this section created
+amigos docker read   01-containers   # the lesson, in the terminal
+amigos docker                        # every section, with your progress
 ```
 
-Run `./course.sh` (or `course.cmd`) with no arguments to see the commands and the
-list of sections.
+You do not have to type the full section name: `01-containers`, `containers` and `1`
+are the same section. Inside a section's sandbox folder you can leave it out -
+`amigos docker verify` knows you mean the folder you are standing in.
 
-### Running it from any folder
+On Windows `amigos` runs the course scripts inside a tiny throwaway container wired to
+*your* Docker daemon, so everything it seeds and grades is the real Docker state on
+your machine - identical to what Mac and Linux students see.
 
-There is a launcher in the **repo root** and in **`devops/05-docker/`**, so both of these
-work out of the box:
-
-```bash
-./course.sh verify 01-containers            # from the repo root
-cd devops/05-docker && ./course.sh verify 01-containers
-```
-
-Inside a section folder you can drop the section name - it is taken from the folder
-you are standing in:
-
-```bash
-cd devops/05-docker/03-volumes
-../course.sh verify                          # knows you mean 03-volumes
-```
-
-And if you would rather just type `course` anywhere - in a deep sandbox folder, or
-in a completely different project - install it once:
-
-```bash
-./course.sh install       # macOS/Linux: adds ~/.local/bin/course
-course.cmd install        # Windows: adds %USERPROFILE%\.local\bin\course.cmd to your PATH
-```
-
-Then, from anywhere:
-
-```bash
-course verify 01-containers
-cd devops/05-docker/sandbox/03-volumes/site && course verify
-```
-
-`./course.sh uninstall` removes it again. The installed `course` is a two-line
-wrapper pointing back at this checkout - it does not copy or move anything.
+**Working from a clone of this repo?** `./course.sh` (Windows: `course.cmd`) in this
+folder takes the same commands - `./course.sh verify 01-containers` - and
+`./course.sh setup` pre-pulls every image the course uses.
 
 `reset` and `stop` only ever touch the containers, images, volumes and
 networks **these exercises created** (they have specific names, listed in each

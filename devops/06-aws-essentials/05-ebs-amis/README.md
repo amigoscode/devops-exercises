@@ -35,15 +35,13 @@ a copy of it that is ready the moment it boots - no setup at all.
 
 ## How to use this set
 
-From the `devops/06-aws-essentials/` folder:
+From any folder:
 
 ```bash
-./course.sh start  05-ebs-amis   # creates security group web-sg if missing
-./course.sh verify 05-ebs-amis   # check your work
-./course.sh stop   05-ebs-amis   # terminate both servers, delete the volumes,
+amigos aws start  05-ebs-amis   # creates security group web-sg if missing
+amigos aws verify 05-ebs-amis   # check your work
+amigos aws stop   05-ebs-amis   # terminate both servers, delete the volumes,
                                  # snapshots and your AMI (amigos-key is kept)
-
-# Windows (PowerShell or Command Prompt): course.cmd instead of ./course.sh
 ```
 
 You need your key pair `amigos-key` and the `Host amigos-*` block in `~/.ssh/config`
@@ -57,7 +55,7 @@ Sign in to the console as **amigos-admin**, region **us-east-1**.
 > IPs are about **3 cents an hour**. Disks, snapshots and your AMI cost a few cents a
 > *month* each - small, but they never stop on their own: a forgotten snapshot or
 > AMI bills quietly for years. **Do the section in one sitting, then run
-> `./course.sh stop 05-ebs-amis`.**
+> `amigos aws stop 05-ebs-amis`.**
 
 ---
 
@@ -217,7 +215,7 @@ that way.
 > that is `nofail` from 1.4 at work. This is how teams make servers that start in
 > seconds, and how an Auto Scaling group (section 07) launches identical servers.
 
-**3.4 (drill)** Clean up and look: `./course.sh stop 05-ebs-amis`, then EC2 →
+**3.4 (drill)** Clean up and look: `amigos aws stop 05-ebs-amis`, then EC2 →
 **Instances**, **Volumes**, **Snapshots** and **AMIs** (the last two under **Images**
 and **Elastic Block Store**). Nothing from this section is left. Remove the
 `Host amigos-data` block from your config if you like.

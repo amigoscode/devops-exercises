@@ -1,0 +1,89 @@
+# Builds and smoke-tests the amigos command on macOS, Linux and Windows on every change
+# to it, and runs install.ps1 for real on Windows. (GitHub's Windows machines can't run
+# Linux containers, so the sandboxes themselves are tested on Linux.)
+name: amigos-ci
+
+on:
+  push:
+    paths: ["academy/**", "install.sh", "install.ps1", ".goreleaser.yaml", ".github/workflows/amigos-ci.yml"]
+  pull_request:
+    paths: ["academy/**", "install.sh", "install.ps1", ".goreleaser.yaml", ".github/workflows/amigos-ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      AMIGOS_HOME: ${{ github.workspace }}/../amigos-home
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: academy/go.mod
+          cache-dependency-path: academy/go.sum
+      - name: Vet
+        working-directory: academy
+        run: go vet ./...
+      - name: Build with the courses inside
+        run: bash academy/build.sh
+      - name: Commands work outside the repo
+        run: |
+          set -x
+          A="$PWD/dist/amigos$(go env GOEXE)"
+          cd "$RUNNER_TEMP"
+          "$A" version
+          "$A" list | grep -q "AWS Essentials"
+          "$A" aws | grep -q "06-vpc"
+          "$A" help | grep -q "COURSE COMMANDS"
+          "$A" linux read 1 | grep -qi "terminal"
+          "$A" __complete aws "" | grep -q verify
+          "$A" progress --json | grep -q '"courses"'
+          "$A" completion powershell | grep -q Register-ArgumentCompleter
+          test -d "$AMIGOS_HOME/devops/06-aws-essentials/06-vpc"
+          if "$A" lnux 2>err.txt; then exit 1; fi; grep -q "did you mean" err.txt
+      - name: Sandbox course end to end (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          A="$PWD/dist/amigos"
+          cd "$RUNNER_TEMP"
+          "$A" linux start 1 --no-shell
+          "$A" linux verify 1 --json | grep -q '"failed"'
+          "$A" linux stop 1 -y
+
+  install-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: academy/go.mod
+          cache-dependency-path: academy/go.sum
+      - name: Make a release archive, as GoReleaser would
+        shell: bash
+        run: |
+          bash academy/build.sh
+          mkdir -p rel && cp dist/amigos.exe rel/
+          (cd rel && 7z a -bso0 amigos_windows_amd64.zip amigos.exe && rm amigos.exe \
+            && sha256sum amigos_windows_amd64.zip > checksums.txt)
+      - name: install.ps1 against it
+        shell: pwsh
+        run: |
+          $server = Start-Process python -ArgumentList '-m','http.server','18765','--directory','rel' -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          $env:AMIGOS_DOWNLOAD_BASE = 'http://127.0.0.1:18765'
+          ./install.ps1
+          Stop-Process $server
+          $dir = Join-Path $env:LOCALAPPDATA 'amigos\bin'
+          if (([Environment]::GetEnvironmentVariable('Path','User') -split ';') -notcontains $dir) { throw 'not added to PATH' }
+          & (Join-Path $dir 'amigos.exe') list | Select-String 'AWS Essentials'
+          if ($LASTEXITCODE -ne 0) { throw 'amigos list failed' }

@@ -1,7 +1,9 @@
-// Amigoscode Academy - a terminal UI for the devops-exercises repo.
+// Amigoscode Academy - a terminal UI and command line for the devops-exercises repo.
 //
-// Students run ./academy.sh (or academy.cmd on Windows). That builds and runs this
-// program inside a small container, so Docker stays the only thing to install.
+// Installed, it is the `amigos` command (a release build carries every course inside
+// it): `amigos` opens the Academy, `amigos aws verify vpc` and friends work from the
+// command line (cli.go). From a clone, ./academy.sh (or academy.cmd on Windows) builds
+// and runs it in a small container, so Docker stays the only thing to install.
 // Maintainers can also run it natively:  cd academy && go run .
 package main
 
@@ -18,29 +20,43 @@ import (
 var program *tea.Program
 
 func main() {
-	repo, err := findRepo()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	courses, err := LoadCatalog(repo)
-	if err != nil || len(courses) == 0 {
-		fmt.Fprintln(os.Stderr, "No courses found in", repo)
-		os.Exit(1)
-	}
-	if len(os.Args) > 1 && os.Args[1] == "--list" {
+	args := os.Args[1:]
+	// No "What's next: try Docker Debug" adverts after every docker exec.
+	_ = os.Setenv("DOCKER_CLI_HINTS", "false")
+	if len(args) > 0 && args[0] == "--list" {
+		h, err := findHome()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		courses, _ := LoadCatalog(h.Repo)
 		printCatalog(courses)
 		return
 	}
+	os.Exit(runCLI(args))
+}
 
-	ops := &Ops{Repo: repo, InDocker: os.Getenv("ACADEMY_IN_DOCKER") == "1"}
+// runTUI opens the Academy: the full-screen app (amigos with no arguments).
+func runTUI() int {
+	h, err := findHome()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	courses, err := LoadCatalog(h.Repo)
+	if err != nil || len(courses) == 0 {
+		fmt.Fprintln(os.Stderr, "No courses found in", h.Repo)
+		return 1
+	}
+
+	ops := &Ops{Repo: h.Repo, InDocker: os.Getenv("ACADEMY_IN_DOCKER") == "1"}
 	ops.Status = func(s string) {
 		if program != nil {
 			program.Send(statusMsg(s))
 		}
 	}
 	defer ops.Cleanup()
-	m := newModel(ops, courses, LoadProgress(repo))
+	m := newModel(ops, courses, LoadProgress(h.Repo))
 
 	// Paint the whole terminal in the Amigoscode navy (OSC 11) and restore it on exit
 	// (OSC 111). Terminals that don't support it simply keep their own dark/light bg.
@@ -51,9 +67,14 @@ func main() {
 	if _, err := program.Run(); err != nil {
 		fmt.Print("\x1b]111\x07")
 		fmt.Fprintln(os.Stderr, "academy:", err)
-		os.Exit(1)
+		return 1
 	}
-	fmt.Println("See you next session. Progress saved to my-journey/progress.json")
+	where := "my-journey/progress.json"
+	if h.Installed {
+		where = h.ProgressPath()
+	}
+	fmt.Println("See you next session. Progress saved to " + where)
+	return 0
 }
 
 // findRepo: $ACADEMY_REPO, else walk up from the working directory.

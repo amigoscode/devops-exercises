@@ -11,14 +11,14 @@ release goes wrong.
 ## How to use this set
 
 ```bash
-# from the devops/05-docker/ folder or the repo root   (on Windows: course.cmd ...)
-./course.sh start  02-images
+# from any folder   (amigos docker shell <section> opens a terminal in the course folder)
+amigos docker start  02-images
 #   ...run the docker commands below in this terminal, then:
-./course.sh verify 02-images
-./course.sh reset  02-images
+amigos docker verify 02-images
+amigos docker reset  02-images
 
-# or from inside this folder, section name left out:
-#   ../course.sh verify
+# or from inside this section's sandbox folder, section name left out:
+#   amigos docker verify
 ```
 
 The seed leaves a stray `dashboard:latest` tag lying around for the Tier 3 clean-up.

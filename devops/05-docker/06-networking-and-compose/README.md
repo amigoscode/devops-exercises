@@ -13,14 +13,14 @@ production stacks are actually run.
 ## How to use this set
 
 ```bash
-# from the devops/05-docker/ folder or the repo root   (on Windows: course.cmd ...)
-./course.sh start  06-networking-and-compose
+# from any folder   (amigos docker shell <section> opens a terminal in the course folder)
+amigos docker start  06-networking-and-compose
 #   ...run the docker commands below in this terminal, then:
-./course.sh verify 06-networking-and-compose
-./course.sh reset  06-networking-and-compose
+amigos docker verify 06-networking-and-compose
+amigos docker reset  06-networking-and-compose
 
-# or from inside this folder, section name left out:
-#   ../course.sh verify
+# or from inside this section's sandbox folder, section name left out:
+#   amigos docker verify
 ```
 
 Write your compose file at

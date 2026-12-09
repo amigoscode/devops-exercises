@@ -13,14 +13,14 @@ You run `docker` commands directly in your terminal (see the main
 [course README](../README.md) for why there is no container to enter here).
 
 ```bash
-# from the devops/05-docker/ folder or the repo root   (on Windows: course.cmd ...)
-./course.sh start  01-containers      # seeds a couple of containers for you to manage
+# from any folder   (amigos docker shell <section> opens a terminal in the course folder)
+amigos docker start  01-containers      # seeds a couple of containers for you to manage
 #   ...run the docker commands below in this terminal, then:
-./course.sh verify 01-containers      # grades your work
-./course.sh reset  01-containers      # remove this section's containers and start fresh
+amigos docker verify 01-containers      # grades your work
+amigos docker reset  01-containers      # remove this section's containers and start fresh
 
-# or from inside this folder, section name left out:
-#   ../course.sh verify
+# or from inside this section's sandbox folder, section name left out:
+#   amigos docker verify
 ```
 
 The seed leaves two containers running for you: `scratch` and `old-web`.

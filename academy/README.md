@@ -1,7 +1,11 @@
-# Amigoscode Academy (TUI)
+# Amigoscode Academy (TUI + the `amigos` command)
 
-The terminal app students launch with `./academy.sh` / `academy.cmd` from the repo
-root. Built with Go and [Charm](https://charm.sh) (Bubble Tea, Lip Gloss, Glamour).
+The terminal app students run as **`amigos`** (installed with one line - see the repo
+README), or with `./academy.sh` / `academy.cmd` from a clone. Built with Go and
+[Charm](https://charm.sh) (Bubble Tea, Lip Gloss, Glamour).
+
+`amigos` with no arguments opens the Academy; with arguments it is a normal command
+line (`amigos aws verify vpc`, `amigos progress`, `amigos help`) - see `cli.go`.
 
 ## How it fits the repo
 
@@ -55,3 +59,57 @@ go vet ./...
 | `model.go` | Bubble Tea state and key handling |
 | `view.go` | rendering: dashboard, course, section workspace, modals |
 | `theme.go`, `markdown.go` | Amigoscode dark palette, wordmark, Glamour style |
+| `cli.go` | the command line: course aliases, subcommands, help, `doctor`, completion |
+| `home.go`, `content_*.go` | where courses come from: the repo, or unpacked from the binary into `~/.amigos` |
+| `update.go` | `amigos update`: download, checksum, replace itself |
+| `build.sh` | local release build with every course packed in (`dist/amigos`) |
+
+## Where the courses come from
+
+- **Inside a clone** (or with `ACADEMY_REPO` set) the courses are read straight from
+  the repo and progress goes to `my-journey/progress.json`, as before.
+- **Installed `amigos`** carries every course inside the binary (`-tags embedcontent`;
+  `build.sh` copies the *git-tracked* course files into `academy/content/` first, so
+  untracked drafts never ship). On first run, and after every update, it unpacks them
+  into `~/.amigos` (`AMIGOS_HOME` to move it). Students' own files there - `sandbox/`
+  folders, `my-journey/progress.json` - are never touched; files an older version
+  unpacked and the new one dropped are removed (tracked in `~/.amigos/.amigos-manifest`).
+
+A plain `go run .` / `go build` has no courses inside it and needs the repo.
+
+## Course names on the command line
+
+Each course gets a short alias (`courseAliases` in `cli.go`: `linux`, `aws`,
+`docker`, `sql`, ...). A course without an entry gets its folder name minus the
+number, so adding a course still needs no code change. Sections resolve like the
+course runners do: `6`, `06-vpc` or `vpc`.
+
+Host courses (Docker, AWS) still go through their own `runner.sh`; `amigos` sets
+`COURSE_LAUNCHER="amigos aws"`, so every hint a runner or `verify.sh` prints
+(`$LAUNCHER login`, `$LAUNCHER stop 06-vpc`) names the right command. On Windows, which
+has no bash, the runner runs in the course's own small runner image, as `course.cmd` does.
+
+## Releasing
+
+```bash
+academy/build.sh                       # try a release build locally -> dist/amigos
+git tag v1.0.0 && git push origin v1.0.0   # publish: GitHub Actions runs GoReleaser
+```
+
+`.github/workflows/release.yml` builds macOS, Linux and Windows (amd64 + arm64) from
+`.goreleaser.yaml` and attaches `amigos_<os>_<arch>.tar.gz` / `.zip` and
+`checksums.txt` to a GitHub release. `install.sh`, `install.ps1` and `amigos update`
+download from the latest release and refuse anything that doesn't match its checksum.
+The workflow's actions are pinned to commit SHAs (tag in a comment); bump them
+deliberately. Dry run without publishing:
+
+```bash
+docker run --rm -v "$PWD:/src" -w /src goreleaser/goreleaser release --snapshot --clean
+```
+
+**Homebrew and Scoop (optional).** To also publish `brew install amigoscode/tap/amigos`
+and `scoop install amigos`, create the public repos `amigoscode/homebrew-tap` and
+`amigoscode/scoop-bucket`, and add a token that can push to them as the repository
+secrets `HOMEBREW_TAP_TOKEN` / `SCOOP_BUCKET_TOKEN` (fine-grained tokens with write
+access to only that one repo). Without them those two steps are
+skipped and the release still goes out.

@@ -30,14 +30,12 @@ nothing at all.
 
 ## How to use this set
 
-From the `devops/06-aws-essentials/` folder:
+From any folder:
 
 ```bash
-./course.sh verify 03-iam    # check your work
-./course.sh reset  03-iam    # delete dev-alice, developers and the policy, start fresh
+amigos aws verify 03-iam    # check your work
+amigos aws reset  03-iam    # delete dev-alice, developers and the policy, start fresh
                              # (amigos-admin and Admins are never deleted - you sign in with them)
-
-# Windows (PowerShell or Command Prompt): course.cmd instead of ./course.sh
 ```
 
 Do this section signed in to the console as **root** until task 1.4, then as
@@ -65,9 +63,9 @@ your account alias link from section 01 -
 the checker in as amigos-admin too:
 
 ```bash
-./course.sh logout
-./course.sh login        # in the browser, sign in as amigos-admin, not root
-./course.sh whoami       # Signed in as: amigos-admin
+amigos aws logout
+amigos aws login        # in the browser, sign in as amigos-admin, not root
+amigos aws whoami       # Signed in as: amigos-admin
 ```
 
 > From here on, root stays locked away. You only need it for a handful of account
@@ -128,7 +126,7 @@ characters.
 **Download**). It lists every user, whether they have MFA, and when their password
 and access keys were last used. Find the `<root_account>` row: `access_key_1_active`
 should be `false`. If root has access keys, delete them (account menu → Security
-credentials) - `./course.sh login` means you never need them.
+credentials) - `amigos aws login` means you never need them.
 
 All green = you never use root again, and people get only the access they need.
 That is IAM done the way real teams do it. Servers get theirs through a role, in

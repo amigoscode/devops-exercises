@@ -44,7 +44,7 @@ public by accident.
 ## Your bucket names
 
 Bucket names must be unique worldwide, so yours end in your 12-digit **account ID**
-(the account menu in the top right of the console, or `./course.sh whoami`):
+(the account menu in the top right of the console, or `amigos aws whoami`):
 
 | Bucket | Name | Who can read it |
 |--------|------|-----------------|
@@ -56,22 +56,23 @@ your two names at the top of every check.
 
 ## How to use this set
 
-From the `devops/06-aws-essentials/` folder:
+From any folder:
 
 ```bash
-./course.sh start  04-s3     # creates the policy from section 03 if missing
-./course.sh verify 04-s3     # check your work
-./course.sh stop   04-s3     # delete both buckets, the server and the role
-
-# Windows (PowerShell or Command Prompt): course.cmd instead of ./course.sh
+amigos aws start  04-s3     # creates the policy from section 03 if missing
+amigos aws verify 04-s3     # check your work
+amigos aws stop   04-s3     # delete both buckets, the server and the role
 ```
 
-The files you upload are in the repo, in this section's folder:
+The files you upload are in this section's folder - `~/.amigos/devops/06-aws-essentials/04-s3/`
+if you installed `amigos` (Windows: `%USERPROFILE%\.amigos\...`), or the same path in
+your clone of the repo:
 
-- `devops/06-aws-essentials/04-s3/files/hello.txt`
-- `devops/06-aws-essentials/04-s3/website/index.html` and `website/error.html`
+- `files/hello.txt`
+- `website/index.html` and `website/error.html`
 
-In the console's **Upload** dialog, **Add files** and pick them from that folder. In
+In the console's **Upload** dialog, **Add files** and pick them from that folder (on a
+Mac, press **Cmd+Shift+.** to show the hidden `.amigos` folder). In
 **Codespaces** they are not on your laptop: right-click the file in the Explorer →
 **Download** first, then upload the downloaded copy.
 
@@ -281,7 +282,7 @@ The checker logs in and runs the same reads.
 > AccessDenied on the files bucket too? 3.4 isn't right yet - fix the policy, and the
 > server gets the change within seconds, no restart needed.
 
-**4.5 (drill)** `exit`, then `./course.sh stop 04-s3`, and look at EC2 → **Instances**:
+**4.5 (drill)** `exit`, then `amigos aws stop 04-s3`, and look at EC2 → **Instances**:
 `amigos-reader` is **Terminated**. You can remove the `Host amigos-reader` block from
 your config.
 
@@ -289,7 +290,7 @@ All green = you can tell a private bucket from a public one, undo any mistake wi
 versioning, keep storage costs from creeping up, and give a server access to exactly
 one bucket - with a role, not a key.
 
-When you are done: `./course.sh stop 04-s3` terminates the server and deletes the
+When you are done: `amigos aws stop 04-s3` terminates the server and deletes the
 role, both buckets and everything in them.
 
 ---

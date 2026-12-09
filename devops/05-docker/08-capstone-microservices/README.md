@@ -29,14 +29,14 @@ services and compose the whole system.
 ## How to use this set
 
 ```bash
-# from the devops/05-docker/ folder or the repo root   (on Windows: course.cmd ...)
-./course.sh start  08-capstone-microservices
+# from any folder   (amigos docker shell <section> opens a terminal in the course folder)
+amigos docker start  08-capstone-microservices
 #   ...write the two Dockerfiles + compose file, bring it up, then:
-./course.sh verify 08-capstone-microservices
-./course.sh reset  08-capstone-microservices     # tear the system down and re-seed
+amigos docker verify 08-capstone-microservices
+amigos docker reset  08-capstone-microservices     # tear the system down and re-seed
 
-# or from inside this folder, section name left out:
-#   ../course.sh verify
+# or from inside this section's sandbox folder, section name left out:
+#   amigos docker verify
 ```
 
 The seed drops the app under `devops/05-docker/sandbox/08-capstone-microservices/`:

@@ -11,14 +11,14 @@ an image. This is the single most important Docker skill for a DevOps engineer.
 ## How to use this set
 
 ```bash
-# from the devops/05-docker/ folder or the repo root   (on Windows: course.cmd ...)
-./course.sh start  04-building-images
+# from any folder   (amigos docker shell <section> opens a terminal in the course folder)
+amigos docker start  04-building-images
 #   ...write Dockerfiles and run docker build in this terminal, then:
-./course.sh verify 04-building-images
-./course.sh reset  04-building-images
+amigos docker verify 04-building-images
+amigos docker reset  04-building-images
 
-# or from inside this folder, section name left out:
-#   ../course.sh verify
+# or from inside this section's sandbox folder, section name left out:
+#   amigos docker verify
 ```
 
 The seed gives you two starter apps under `devops/05-docker/sandbox/04-building-images/`:

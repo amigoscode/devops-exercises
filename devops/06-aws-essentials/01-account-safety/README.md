@@ -32,14 +32,12 @@ Four ideas you will meet in every section of this course:
 
 ## How to use this set
 
-Everything runs through one launcher script, from the `devops/06-aws-essentials/` folder:
+Everything runs through the `amigos` command, from any folder:
 
 ```bash
-./course.sh login                     # sign the checker in to your AWS account (task 1.2)
-./course.sh verify 01-account-safety  # check your work
-./course.sh whoami                    # which account is the checker signed in to?
-
-# Windows (PowerShell or Command Prompt): course.cmd instead of ./course.sh
+amigos aws login                     # sign the checker in to your AWS account (task 1.2)
+amigos aws verify 01-account-safety  # check your work
+amigos aws whoami                    # which account is the checker signed in to?
 ```
 
 You build everything by **clicking in the AWS console**. The checker only *reads*
@@ -59,16 +57,16 @@ password you sign up with are your **root user**.
 > New accounts can take a few minutes (rarely a few hours) to be fully activated.
 > If a service says your account is "being verified", wait for the welcome email.
 
-**1.2 (graded)** Sign the checker in to your account. In this folder run:
+**1.2 (graded)** Sign the checker in to your account:
 
 ```bash
-./course.sh login        # Windows: course.cmd login
+amigos aws login
 ```
 
 It prints a link. Open it, sign in as your root user, and AWS shows you a code -
 paste it back into the terminal. The checker now has a short-lived session for your
 account. It only ever reads from it, no access keys are created, and
-`./course.sh logout` removes the session again.
+`amigos aws logout` removes the session again.
 
 > Signing in as root is fine *here* because nothing is stored but a short-lived session.
 > From section 03 (IAM) on you sign the checker in as your own admin user instead.
