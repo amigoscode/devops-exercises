@@ -224,3 +224,114 @@ ssh_probe_via() {
     "ec2-user@$4" 'sudo bash -s' <<<"$5" 2>/tmp/ssh-err)"
   PROBE_ERR="$(tr '\n' ' ' </tmp/ssh-err)"
 }
+
+# ---- VPC ------------------------------------------------------------------------
+# Tries a command a few times: AWS frees a VPC's parts a little after they are deleted
+# (a server's network card, a load balancer's, a NAT gateway's IP), so the next step
+# can fail for a moment.
+retry() { local i; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do "$@" 2>/tmp/retry-err && return 0; sleep 5; done; cat /tmp/retry-err >&2; return 1; }
+
+# Deletes a VPC and everything inside it, in the order AWS needs: servers, NAT
+# gateways (and their Elastic IPs), endpoints, security groups, the internet gateway,
+# subnets, route tables, network ACLs, then the VPC. Never call it on the default VPC.
+#   delete_vpc <vpc-id> <name-for-messages>
+delete_vpc() {
+  local vpc="$1" label="${2:-$1}" iids nats eips natids n a ip e sgs g perms igw s name rt acl
+  iids="$(ids ec2 describe-instances --filters "Name=vpc-id,Values=$vpc" \
+    Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' | tr '\n' ' ')"
+  if [ -n "${iids// /}" ]; then
+    # shellcheck disable=SC2086
+    aws ec2 terminate-instances --instance-ids $iids >/dev/null &&
+      echo "  terminating $iids(waiting for them to finish, about a minute)..."
+    # shellcheck disable=SC2086
+    aws ec2 wait instance-terminated --instance-ids $iids && echo "  terminated $iids"
+  fi
+
+  nats="$(aws ec2 describe-nat-gateways --filter "Name=vpc-id,Values=$vpc" Name=state,Values=pending,available,deleting,failed --output json 2>/dev/null)"
+  [ -n "$nats" ] || nats='{}'
+  eips="$(jq -r '[.NatGateways[]?.NatGatewayAddresses[]?.AllocationId // empty] | join(" ")' <<<"$nats")"
+  natids="$(jq -r '[.NatGateways[]?.NatGatewayId] | join(" ")' <<<"$nats")"
+  for n in $(jq -r '.NatGateways[]? | select(.State != "deleting") | .NatGatewayId' <<<"$nats"); do
+    aws ec2 delete-nat-gateway --nat-gateway-id "$n" >/dev/null && echo "  deleting NAT gateway $n (about a minute)..."
+  done
+  if [ -n "$natids" ]; then
+    # shellcheck disable=SC2086
+    aws ec2 wait nat-gateway-deleted --nat-gateway-ids $natids && echo "  deleted NAT gateway $natids"
+  fi
+  for a in $eips; do
+    ip="$(aws ec2 describe-addresses --allocation-ids "$a" --query 'Addresses[0].PublicIp' --output text 2>/dev/null)" || continue
+    retry aws ec2 release-address --allocation-id "$a" && echo "  released Elastic IP $ip (it was the NAT gateway's)"
+  done
+
+  for e in $(ids ec2 describe-vpc-endpoints --filters "Name=vpc-id,Values=$vpc" --query 'VpcEndpoints[].VpcEndpointId'); do
+    aws ec2 delete-vpc-endpoints --vpc-endpoint-ids "$e" >/dev/null && echo "  deleted VPC endpoint $e"
+  done
+
+  # Security groups can point at each other, so empty every group's rules first.
+  sgs="$(aws ec2 describe-security-groups --filters "Name=vpc-id,Values=$vpc" --output json 2>/dev/null)"
+  [ -n "$sgs" ] || sgs='{}'
+  for g in $(jq -r '.SecurityGroups[]? | select(.GroupName != "default") | .GroupId' <<<"$sgs"); do
+    perms="$(jq -c --arg g "$g" '.SecurityGroups[] | select(.GroupId == $g) | .IpPermissions' <<<"$sgs")"
+    [ "$perms" != "[]" ] && aws ec2 revoke-security-group-ingress --group-id "$g" --ip-permissions "$perms" >/dev/null 2>&1
+  done
+  for g in $(jq -r '.SecurityGroups[]? | select(.GroupName != "default") | "\(.GroupId)=\(.GroupName)"' <<<"$sgs"); do
+    retry aws ec2 delete-security-group --group-id "${g%%=*}" >/dev/null && echo "  deleted security group ${g#*=} (${g%%=*})"
+  done
+
+  for igw in $(ids ec2 describe-internet-gateways --filters "Name=attachment.vpc-id,Values=$vpc" --query 'InternetGateways[].InternetGatewayId'); do
+    retry aws ec2 detach-internet-gateway --internet-gateway-id "$igw" --vpc-id "$vpc" &&
+      aws ec2 delete-internet-gateway --internet-gateway-id "$igw" && echo "  deleted internet gateway $igw"
+  done
+
+  for s in $(ids ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" --query 'Subnets[].SubnetId'); do
+    name="$(aws ec2 describe-subnets --subnet-ids "$s" --query "Subnets[0].Tags[?Key=='Name'].Value | [0]" --output text 2>/dev/null)"
+    retry aws ec2 delete-subnet --subnet-id "$s" && echo "  deleted subnet ${name:-$s} ($s)"
+  done
+
+  # The main route table and the default network ACL go with the VPC itself.
+  for rt in $(ids ec2 describe-route-tables --filters "Name=vpc-id,Values=$vpc" --query 'RouteTables[?!(Associations[?Main])].RouteTableId'); do
+    aws ec2 delete-route-table --route-table-id "$rt" && echo "  deleted route table $rt"
+  done
+  for acl in $(ids ec2 describe-network-acls --filters "Name=vpc-id,Values=$vpc" Name=default,Values=false --query 'NetworkAcls[].NetworkAclId'); do
+    aws ec2 delete-network-acl --network-acl-id "$acl" && echo "  deleted network ACL $acl"
+  done
+
+  retry aws ec2 delete-vpc --vpc-id "$vpc" && echo "  deleted VPC $label ($vpc)"
+}
+
+# Builds the network section 06 builds in Tier 1, for sections that need it (free):
+# amigos-vpc 10.0.0.0/16, public-a/b (10.0.1.0/24, 10.0.2.0/24) routed to amigos-igw
+# through public-rt, private-a/b (10.0.11.0/24, 10.0.12.0/24) on private-rt with no
+# way out. Everything carries the course tag and seeded-by=<section>.
+#   build_vpc <section>     prints the new VPC id
+build_vpc() {
+  local seed="$1" tags vpc igw pub priv n cidr az sid
+  tags="{Key=$TAG_KEY,Value=$TAG_VALUE},{Key=$SEED_KEY,Value=$seed}"
+  vpc="$(aws ec2 create-vpc --cidr-block 10.0.0.0/16 \
+    --tag-specifications "ResourceType=vpc,Tags=[{Key=Name,Value=amigos-vpc},$tags]" --query Vpc.VpcId --output text)" || return 1
+  aws ec2 wait vpc-available --vpc-ids "$vpc"
+  igw="$(aws ec2 create-internet-gateway \
+    --tag-specifications "ResourceType=internet-gateway,Tags=[{Key=Name,Value=amigos-igw},$tags]" \
+    --query InternetGateway.InternetGatewayId --output text)" || return 1
+  aws ec2 attach-internet-gateway --internet-gateway-id "$igw" --vpc-id "$vpc" || return 1
+  pub="$(aws ec2 create-route-table --vpc-id "$vpc" \
+    --tag-specifications "ResourceType=route-table,Tags=[{Key=Name,Value=public-rt},$tags]" --query RouteTable.RouteTableId --output text)" || return 1
+  aws ec2 create-route --route-table-id "$pub" --destination-cidr-block 0.0.0.0/0 --gateway-id "$igw" >/dev/null || return 1
+  priv="$(aws ec2 create-route-table --vpc-id "$vpc" \
+    --tag-specifications "ResourceType=route-table,Tags=[{Key=Name,Value=private-rt},$tags]" --query RouteTable.RouteTableId --output text)" || return 1
+  while read -r n cidr az; do
+    sid="$(aws ec2 create-subnet --vpc-id "$vpc" --cidr-block "$cidr" --availability-zone "$az" \
+      --tag-specifications "ResourceType=subnet,Tags=[{Key=Name,Value=$n},$tags]" --query Subnet.SubnetId --output text)" || return 1
+    case "$n" in
+      public-*) aws ec2 associate-route-table --route-table-id "$pub" --subnet-id "$sid" >/dev/null &&
+                aws ec2 modify-subnet-attribute --subnet-id "$sid" --map-public-ip-on-launch ;;
+      *)        aws ec2 associate-route-table --route-table-id "$priv" --subnet-id "$sid" >/dev/null ;;
+    esac || return 1
+  done <<SUBNETS
+public-a 10.0.1.0/24 us-east-1a
+public-b 10.0.2.0/24 us-east-1b
+private-a 10.0.11.0/24 us-east-1a
+private-b 10.0.12.0/24 us-east-1b
+SUBNETS
+  echo "$vpc"
+}

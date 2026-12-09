@@ -60,7 +60,7 @@ for vpc in $vpcs; do
     [ "$perms" != "[]" ] && aws ec2 revoke-security-group-ingress --group-id "$g" --ip-permissions "$perms" >/dev/null 2>&1
   done
   for g in $(jq -r '.SecurityGroups[]? | select(.GroupName != "default") | "\(.GroupId)=\(.GroupName)"' <<<"$sgs"); do
-    retry aws ec2 delete-security-group --group-id "${g%%=*}" && echo "  deleted security group ${g#*=} (${g%%=*})"
+    retry aws ec2 delete-security-group --group-id "${g%%=*}" >/dev/null && echo "  deleted security group ${g#*=} (${g%%=*})"
   done
 
   for igw in $(ids ec2 describe-internet-gateways --filters "Name=attachment.vpc-id,Values=$vpc" --query 'InternetGateways[].InternetGatewayId'); do
