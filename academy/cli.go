@@ -473,6 +473,15 @@ func (a *cli) start(s *Section) int {
 		code := a.runRunner(c, true, nil, "start", s.Slug)
 		if code == 0 {
 			_ = os.MkdirAll(a.ops.hostSandbox(s), 0o755)
+			al := CourseAlias(c)
+			fmt.Println()
+			fmt.Println(sBrand.Render("What to do now"))
+			fmt.Println("  " + sBold.Render(padRight(binName+" "+al+" read "+s.Slug, 40)) + sMuted.Render("the lesson and its tasks"))
+			if c.AWS {
+				fmt.Println("  " + sBold.Render(padRight(binName+" aws login", 40)) + sMuted.Render("sign the checker in, if you haven't this session"))
+			}
+			fmt.Println("  " + sBold.Render(padRight(binName+" "+al+" verify "+s.Slug, 40)) + sMuted.Render("check your work - as often as you like"))
+			fmt.Println("  " + sBold.Render(padRight(binName, 40)) + sMuted.Render("or do it all in the Academy"))
 		}
 		return code
 	}
@@ -737,8 +746,12 @@ func (a *cli) listSections(c *Course) {
 	}
 	al := CourseAlias(c)
 	fmt.Println()
-	fmt.Println(sMuted.Render("  ") + sBold.Render(binName+" "+al+" start <section>") + sMuted.Render("   <section> is its number, name or part of it: 1, "+c.Sections[0].Slug+", "+slugName(c.Sections[0].Slug)))
-	fmt.Println(sMuted.Render("  ") + sBold.Render(binName+" "+al+" help") + sMuted.Render("              every command for this course"))
+	if c.AWS {
+		fmt.Println("  " + sBold.Render(padRight(binName+" aws login", max(28, len(binName+" aws start <section>")+2))) + sMuted.Render("sign the checker in to your AWS account (once per session)"))
+	}
+	w := max(28, len(binName+" "+al+" start <section>")+2)
+	fmt.Println("  " + sBold.Render(padRight(binName+" "+al+" start <section>", w)) + sMuted.Render("<section> is its number, name or part of it: 1, "+c.Sections[0].Slug+", "+slugName(c.Sections[0].Slug)))
+	fmt.Println("  " + sBold.Render(padRight(binName+" "+al+" help", w)) + sMuted.Render("every command for this course"))
 	fmt.Println()
 }
 

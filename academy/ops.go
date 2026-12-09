@@ -312,7 +312,10 @@ func (o *Ops) Shell(s *Section, banner string) *bannerCmd {
 		}
 		if c.AWS {
 			runner := "COURSE_LAUNCHER=academy bash " + shq(filepath.Join(c.Dir, "runner.sh"))
-			rcText += "login() { " + runner + " login; }\nwhoami() { " + runner + " whoami; }\n"
+			rcText += "login() { " + runner + " login; }\nwhoami() { " + runner + " whoami; }\nlogout() { " + runner + " logout; }\n"
+			// `aws login` here would run the student's own AWS CLI (which may refuse, or
+			// sign in the wrong thing). In this terminal it means the course checker.
+			rcText += "aws() { case \"$1\" in login|whoami|logout) echo '(the course checker - same as typing: '\"$1\"')'; \"$1\" ;; *) command aws \"$@\" ;; esac; }\n"
 		}
 		switch {
 		case s.Verify != "":
@@ -332,7 +335,8 @@ func (o *Ops) Shell(s *Section, banner string) *bannerCmd {
 		}
 		// The lessons are written from the course folder (`cd sandbox/03-volumes/site`).
 		cmd.Dir = c.Dir
-		cmd.Env = append(os.Environ(), "SB="+sb)
+		// BASH_SILENCE_DEPRECATION_WARNING: no "default shell is now zsh" notice on macOS.
+		cmd.Env = append(os.Environ(), "SB="+sb, "BASH_SILENCE_DEPRECATION_WARNING=1")
 		return cmd
 	}
 

@@ -42,13 +42,13 @@ jobs:
           A="$PWD/dist/amigos$(go env GOEXE)"
           cd "$RUNNER_TEMP"
           "$A" version
-          "$A" list | grep -q "AWS Essentials"
-          "$A" aws | grep -q "06-vpc"
-          "$A" help | grep -q "COURSE COMMANDS"
-          "$A" linux read 1 | grep -qi "terminal"
-          "$A" __complete aws "" | grep -q verify
-          "$A" progress --json | grep -q '"courses"'
-          "$A" completion powershell | grep -q Register-ArgumentCompleter
+          "$A" list > out.txt; grep -q "AWS Essentials" out.txt
+          "$A" aws > out.txt; grep -q "06-vpc" out.txt
+          "$A" help > out.txt; grep -q "COURSE COMMANDS" out.txt
+          "$A" linux read 1 > out.txt; grep -qi "terminal" out.txt
+          "$A" __complete aws "" > out.txt; grep -q verify out.txt
+          "$A" progress --json > out.txt; grep -q '"courses"' out.txt
+          "$A" completion powershell > out.txt; grep -q Register-ArgumentCompleter out.txt
           test -d "$AMIGOS_HOME/devops/06-aws-essentials/06-vpc"
           if "$A" lnux 2>err.txt; then exit 1; fi; grep -q "did you mean" err.txt
       - name: Sandbox course end to end (Linux)
@@ -57,7 +57,8 @@ jobs:
           A="$PWD/dist/amigos"
           cd "$RUNNER_TEMP"
           "$A" linux start 1 --no-shell
-          "$A" linux verify 1 --json | grep -q '"failed"'
+          "$A" linux verify 1 --json > verify.json || true   # exits 1: nothing is done yet
+          grep -q '"failed": 5' verify.json
           "$A" linux stop 1 -y
 
   install-windows:
@@ -74,7 +75,7 @@ jobs:
           bash academy/build.sh
           mkdir -p rel && cp dist/amigos.exe rel/
           (cd rel && 7z a -bso0 amigos_windows_amd64.zip amigos.exe && rm amigos.exe \
-            && sha256sum amigos_windows_amd64.zip > checksums.txt)
+            && sha256sum amigos_windows_amd64.zip | sed 's/ \*/  /' > checksums.txt)
       - name: install.ps1 against it
         shell: pwsh
         run: |

@@ -38,10 +38,10 @@ func findHome() (Home, error) {
 	if r := os.Getenv("ACADEMY_REPO"); r != "" {
 		return Home{Repo: r}, nil
 	}
-	if r, err := findRepo(); err == nil {
+	content, ok := embeddedContent()
+	if r, err := findRepo(); err == nil && (!ok || trustedClone(r)) {
 		return Home{Repo: r}, nil
 	}
-	content, ok := embeddedContent()
 	if !ok {
 		return Home{}, errors.New("no courses found: run this from inside the devops-exercises repo, or install a release build of amigos")
 	}
@@ -53,6 +53,31 @@ func findHome() (Home, error) {
 		return Home{}, errors.New("could not unpack the courses into " + dir + ": " + err.Error())
 	}
 	return Home{Repo: dir, Installed: true}, nil
+}
+
+// trustedClone: an installed amigos runs the scripts of whatever repo it finds above the
+// current folder, so it only switches to one that is really a clone of this repo (or a
+// fork of it): a .git folder whose origin is a devops-exercises repository. Anything
+// else - say, a downloaded project that happens to contain academy/go.mod - is ignored
+// and the courses built into the binary are used. ACADEMY_REPO still forces a folder.
+func trustedClone(dir string) bool {
+	cfg := readFile(filepath.Join(dir, ".git", "config"))
+	inOrigin := false
+	for _, line := range strings.Split(cfg, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			inOrigin = line == `[remote "origin"]`
+			continue
+		}
+		if !inOrigin {
+			continue
+		}
+		if k, v, ok := strings.Cut(line, "="); ok && strings.TrimSpace(k) == "url" {
+			v = strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(v), "/"), ".git")
+			return strings.HasSuffix(v, "/devops-exercises") || strings.HasSuffix(v, ":devops-exercises")
+		}
+	}
+	return false
 }
 
 func amigosHome() (string, error) {

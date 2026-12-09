@@ -57,7 +57,7 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 say "Downloading amigos for $os/$arch ..."
 fetch "$BASE/$asset" "$tmp/$asset" || fail "could not download $BASE/$asset"
 fetch "$BASE/checksums.txt" "$tmp/checksums.txt" || fail "could not download the checksums"
-want="$(grep "  $asset\$" "$tmp/checksums.txt" | cut -d' ' -f1)"
+want="$(grep -E "[ *]$asset\$" "$tmp/checksums.txt" | cut -d' ' -f1)"
 [ -n "$want" ] || fail "$asset is not in the release's checksums"
 [ "$(sha "$tmp/$asset")" = "$want" ] || fail "the download does not match its checksum - not installing it"
 
