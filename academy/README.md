@@ -61,6 +61,7 @@ go vet ./...
 | `theme.go`, `markdown.go` | Amigoscode dark palette, wordmark, Glamour style |
 | `cli.go` | the command line: course aliases, subcommands, help, `doctor`, completion |
 | `home.go`, `content_*.go` | where courses come from: the repo, or unpacked from the binary into `~/.amigos` |
+| `split.go` | side-by-side shell: sandbox left, questions right, in tmux (`amigos __pane` is the right pane) |
 | `update.go` | `amigos update`: download, checksum, replace itself |
 | `build.sh` | local release build with every course packed in (`dist/amigos`) |
 

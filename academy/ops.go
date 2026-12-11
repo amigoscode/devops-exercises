@@ -165,12 +165,18 @@ func (o *Ops) runner(c *Course, args ...string) (string, error) {
 type bannerCmd struct {
 	*exec.Cmd
 	banner string
+	sec    *Section
 }
 
 func (b *bannerCmd) SetStdin(r io.Reader)  { b.Cmd.Stdin = r }
 func (b *bannerCmd) SetStdout(w io.Writer) { b.Cmd.Stdout = w }
 func (b *bannerCmd) SetStderr(w io.Writer) { b.Cmd.Stderr = w }
 func (b *bannerCmd) Run() error {
+	if b.sec != nil && splitWanted(b.Cmd.Stdout) {
+		if ok, err := b.runSplit(); ok {
+			return err
+		}
+	}
 	if b.Cmd.Stdout != nil {
 		fmt.Fprint(b.Cmd.Stdout, b.banner)
 	}
@@ -277,7 +283,7 @@ func (o *Ops) Prepare(s *Section) error {
 func (o *Ops) Shell(s *Section, banner string) *bannerCmd {
 	c := s.Course
 	wrap := func(args ...string) *bannerCmd {
-		return &bannerCmd{Cmd: exec.Command(args[0], args[1:]...), banner: banner}
+		return &bannerCmd{Cmd: exec.Command(args[0], args[1:]...), banner: banner, sec: s}
 	}
 	qFile, qErr := o.writeScratch("questions.txt", banner)
 

@@ -88,13 +88,15 @@ func (c *Course) Container(s *Section) string {
 }
 
 var (
-	numbered   = regexp.MustCompile(`^(\d{2})-[a-z0-9-]+$`)
-	h1         = regexp.MustCompile(`(?m)^#\s+(.+)$`)
-	tierRe     = regexp.MustCompile(`^##\s+Tier\s+(\d+)\s*[-–—:]\s*(.+)$`)
-	taskRe     = regexp.MustCompile(`^\*\*(\d+\.\d+)\s*(?:\(([^)]*)\))?\*\*\s*(.*)$`)
-	missionRe  = regexp.MustCompile(`^(\d+)\.\s+\*\*\(([^)]*)\)\*\*\s*(.*)$`)
-	mdNoise    = regexp.MustCompile("\\*\\*|__|`|\\*|\\[|\\]\\([^)]*\\)")
-	hintParens = regexp.MustCompile(`\s*\*\(.*\)\*\s*$`)
+	numbered  = regexp.MustCompile(`^(\d{2})-[a-z0-9-]+$`)
+	h1        = regexp.MustCompile(`(?m)^#\s+(.+)$`)
+	tierRe    = regexp.MustCompile(`^##\s+Tier\s+(\d+)\s*[-–—:]\s*(.+)$`)
+	taskRe    = regexp.MustCompile(`^\*\*(\d+\.\d+)\s*(?:\(([^)]*)\))?\*\*\s*(.*)$`)
+	missionRe = regexp.MustCompile(`^(\d+)\.\s+\*\*\(([^)]*)\)\*\*\s*(.*)$`)
+	// _emphasis_ marks: an underscore at the edge of a word, never one inside it (snake_case).
+	emphUnderscore = regexp.MustCompile(`\b_|_\b`)
+	mdNoise        = regexp.MustCompile("\\*\\*|__|`|\\*|\\[|\\]\\([^)]*\\)")
+	hintParens     = regexp.MustCompile(`\s*\*\(.*\)\*\s*$`)
 )
 
 // trackOrder is the order tracks appear in the Academy; others follow alphabetically.

@@ -541,7 +541,7 @@ func (m *model) questionDetail(q Task, w int) string {
 // shellBanner is printed when the sandbox opens (and by `questions` inside it).
 func (m *model) shellBanner(s *Section) string {
 	sp := m.prog.Peek(s.Key())
-	w := min(max(m.w-6, 50), 100)
+	w := min(max(m.w-6, 30), 100)
 	var b []string
 	logo := strings.Split(Logo(), "\n")
 	b = append(b, "", margin+logo[0], margin+logo[1]+"  "+sBold.Render("Academy"), "",
@@ -566,7 +566,7 @@ func (m *model) shellBanner(s *Section) string {
 				b = append(b, "", margin+tierLabel(s, tier))
 				for _, t := range s.Tiers {
 					if t.N == tier && t.Intro != "" {
-						b = append(b, indent(lipgloss.NewStyle().Foreground(cMuted).Width(w-4).Render(strings.Trim(plain(unquote(t.Intro)), "_")), margin+"  "))
+						b = append(b, indent(lipgloss.NewStyle().Foreground(cMuted).Width(w-4).Render(emphUnderscore.ReplaceAllString(plain(unquote(t.Intro)), "")), margin+"  "))
 					}
 				}
 			}

@@ -178,6 +178,11 @@ func runCLI(raw []string) int {
 	case "__complete":
 		a.complete(args[1:])
 		return 0
+	case "__pane":
+		if len(args) < 2 {
+			return 2
+		}
+		return runPane(args[1])
 	case "help":
 		if len(args) > 1 {
 			if c, err := a.course(args[1]); err == nil {
@@ -963,6 +968,17 @@ func (a *cli) doctor() int {
 	} else {
 		bad("bash", "not found - the Docker and AWS course checkers need it")
 		problems++
+	}
+	switch {
+	case runtime.GOOS == "windows":
+	case os.Getenv("AMIGOS_SPLIT") == "0":
+		info("tmux", "side-by-side questions turned off (AMIGOS_SPLIT=0)")
+	default:
+		if _, err := exec.LookPath("tmux"); err == nil {
+			ok("tmux", fmt.Sprintf("found - sandboxes open with the questions alongside (in terminals %d+ columns wide)", splitMinWidth))
+		} else {
+			info("tmux", "not found - install it to keep the questions beside your sandbox (brew install tmux / apt install tmux)")
+		}
 	}
 	if _, err := exec.Command("docker", "volume", "inspect", "amigoscode-aws-session").CombinedOutput(); err == nil {
 		info("aws", "the checker has signed in before - "+binName+" aws whoami shows if it still is")
