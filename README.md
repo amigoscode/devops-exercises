@@ -33,8 +33,10 @@ amigos doctor       # check that Docker is ready
 ```
 
 Every course is inside the command, so there is nothing to clone. Besides `amigos`
-you need [Docker](https://docs.docker.com/get-docker/), running. `amigos update`
-gets new courses and sections when they are published.
+you need [Docker](https://docs.docker.com/get-docker/), running. New courses,
+sections and fixes arrive by themselves: once a day `amigos` quietly installs the
+newest version in the background and tells you next time you run it. `amigos update`
+gets it right now; `AMIGOS_AUTO_UPDATE=0` turns the automatic updates off.
 
 Working in a fork or a Codespace? `./academy.sh` (Windows: `academy.cmd`) opens the
 same Academy straight from your copy of the repo - see [Your own copy](#-your-own-copy-fork-work-sync).
@@ -184,8 +186,8 @@ and progress live in [`my-journey/`](my-journey/), which upstream never changes.
 did edit an exercise file yourself and the merge stops on a conflict, keep the
 published version: `git checkout --theirs <file> && git add <file> && git commit`.
 
-Not using a fork? `amigos update` is all you need - it fetches the newest version,
-new courses included.
+Not using a fork? Nothing to do - the `amigos` command updates itself once a day,
+new courses included (`amigos update` to get it right away).
 
 ### 📓 Document your journey
 

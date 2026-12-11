@@ -1,13 +1,31 @@
-# Publishes the amigos binaries when a version tag is pushed:
-#   git tag v1.0.0 && git push origin v1.0.0
+# Publishes the amigos binaries, with every course packed inside.
+#
+# - Every push to main that changes a course or the CLI is released as the next patch
+#   version (v1.0.4 -> v1.0.5), tagged here. Installed copies update themselves
+#   within a day. Put [skip release] in the commit message to push without releasing.
+# - For a bigger version number, push the tag yourself:
+#     git tag v1.1.0 && git push origin v1.1.0
 name: release
 
 on:
   push:
+    branches: [main]
+    paths:
+      - "academy/**"
+      - "devops/**"
+      - "git/**"
+      - "sql/**"
+      - ".goreleaser.yaml"
+      - ".github/workflows/release.yml"
     tags: ["v*"]
 
 permissions:
   contents: write
+
+# One release at a time, so two quick pushes can't pick the same version number.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -16,14 +34,38 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      - name: Tag the next version
+        id: tag
+        if: github.ref_type == 'branch'
+        run: |
+          git fetch --tags --force
+          if git log -1 --format=%B | grep -qiF '[skip release]'; then
+            echo "Commit says [skip release]."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git tag --points-at HEAD | grep -q '^v'; then
+            echo "Already released."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          last=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)
+          IFS=. read -r major minor patch <<< "${last:-v1.0.-1}"
+          next="v${major#v}.$minor.$((patch + 1))"
+          echo "Releasing $next (after ${last:-nothing})"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$next" -m "amigos $next"
+          git push origin "$next"
+
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.tag.outputs.skip != 'true'
         with:
           go-version-file: academy/go.mod
           cache-dependency-path: academy/go.sum
       - name: Vet
+        if: steps.tag.outputs.skip != 'true'
         working-directory: academy
         run: go vet ./...
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        if: steps.tag.outputs.skip != 'true'
         with:
           distribution: goreleaser
           version: "~> v2"

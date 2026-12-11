@@ -92,10 +92,30 @@ has no bash, the runner runs in the course's own small runner image, as `course.
 
 ## Releasing
 
+**Every push to `main` that changes a course or the CLI is released** (`academy/`,
+`devops/`, `git/`, `sql/`, `.goreleaser.yaml`, the workflow). The release workflow
+tags the next patch version itself (v1.0.4 -> v1.0.5) and publishes it, and
+installed copies pick it up within a day. Pushes that only touch other files
+(the root README, CI) don't release.
+
 ```bash
-academy/build.sh                       # try a release build locally -> dist/amigos
-git tag v1.0.0 && git push origin v1.0.0   # publish: GitHub Actions runs GoReleaser
+git commit -m "Fix typo [skip release]"     # push without releasing
+git tag v1.1.0 && git push origin v1.1.0    # a bigger version number: tag it yourself
+academy/build.sh                            # try a release build locally -> dist/amigos
 ```
+
+**Automatic updates.** Once a day (the first run after 24 hours) `amigos` starts
+`amigos __autoupdate` in the background: it reads which release is newest from the
+redirect of `/releases/latest` (not the API, so no hourly limit for a classroom
+behind one address), downloads this machine's archive, checks it against
+`checksums.txt` and swaps the binary. The next run prints one line saying it
+updated (the Academy shows it in its status line), and the new courses unpack then.
+If the binary's folder isn't writable, it says a new version is out and to run
+`amigos update`. State is kept in `~/.amigos/update.json`. Never for local builds
+(any version that isn't plain `x.y.z`), when `CI` is set, for Homebrew/Scoop installs,
+or with `AMIGOS_AUTO_UPDATE=0`. `AMIGOS_RELEASES_URL` points it at a test server
+(it must serve `/latest` as a redirect to `.../tag/<tag>`, and
+`/download/<tag>/<file>`).
 
 `.github/workflows/release.yml` builds macOS, Linux and Windows (amd64 + arm64) from
 `.goreleaser.yaml` and attaches `amigos_<os>_<arch>.tar.gz` / `.zip` and

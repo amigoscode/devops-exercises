@@ -57,10 +57,11 @@ type confirmBox struct {
 }
 
 type model struct {
-	ops     *Ops
-	courses []*Course
-	prog    *Progress
-	w, h    int
+	startFlash string // shown once when the Academy opens
+	ops        *Ops
+	courses    []*Course
+	prog       *Progress
+	w, h       int
 
 	scr       screen
 	col       int // browse: 0 = courses, 1 = sections
@@ -119,7 +120,11 @@ func newModel(ops *Ops, courses []*Course, prog *Progress) *model {
 }
 
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(m.spin.Tick, checkDocker(m.ops), refreshStates(m.ops))
+	cmds := []tea.Cmd{m.spin.Tick, checkDocker(m.ops), refreshStates(m.ops)}
+	if m.startFlash != "" {
+		cmds = append(cmds, m.setFlash(StripANSI(m.startFlash), false))
+	}
+	return tea.Batch(cmds...)
 }
 
 // ---- commands -------------------------------------------------------------------

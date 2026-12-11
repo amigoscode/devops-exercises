@@ -23,6 +23,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"golang.org/x/term"
@@ -149,6 +150,17 @@ func runCLI(raw []string) int {
 	case flags["-h"] || flags["--help"]:
 		args = append(args, "help")
 	}
+	// The daily automatic update, and anything it has to say. Not for the hidden
+	// helpers (tab completion, the questions pane, the updater itself) or `update`.
+	if len(args) == 0 || !(strings.HasPrefix(args[0], "__") || args[0] == "update" || args[0] == "upgrade" || args[0] == "completion") {
+		if n := autoUpdate(); n != "" {
+			if len(args) == 0 || args[0] == "tui" || args[0] == "academy" {
+				startupNotice = n // the Academy shows it in its status line
+			} else if !flags["--json"] {
+				fmt.Fprintln(os.Stderr, n)
+			}
+		}
+	}
 	if len(args) == 0 {
 		return runTUI()
 	}
@@ -162,6 +174,8 @@ func runCLI(raw []string) int {
 		return cmdCompletion(args[1:])
 	case "update", "upgrade":
 		return cmdUpdate()
+	case "__autoupdate":
+		return cmdAutoUpdate()
 	}
 
 	a, err := loadCLI()
@@ -985,12 +999,22 @@ func (a *cli) doctor() int {
 	} else {
 		info("aws", "not signed in yet (only the AWS course needs it): "+binName+" aws login")
 	}
-	if latest, err := latestRelease(); err != nil {
+	if tag, err := latestTag(5 * time.Second); err != nil {
 		info("update", "could not check for updates ("+err.Error()+")")
-	} else if newer(latest.Tag, version) {
-		fmt.Printf("  %s %s %s\n", sAmber.Render("↑"), padRight("update", 14), "version "+latest.Tag+" is out - run: "+sBold.Render(binName+" update"))
+	} else if newer(tag, version) {
+		fmt.Printf("  %s %s %s\n", sAmber.Render("↑"), padRight("update", 14), "version "+tag+" is out - run: "+sBold.Render(binName+" update"))
 	} else {
 		ok("update", "you have the latest version")
+	}
+	switch self, _ := selfPath(); {
+	case packageManager(self) != "":
+		info("", "updates come from "+packageManager(self))
+	case os.Getenv("AMIGOS_AUTO_UPDATE") == "0":
+		info("", "automatic updates are off (AMIGOS_AUTO_UPDATE=0)")
+	case autoUpdateOn():
+		info("", "updates install themselves once a day (turn off: AMIGOS_AUTO_UPDATE=0)")
+	default:
+		info("", "a local build - it doesn't update itself")
 	}
 	fmt.Println()
 	if problems > 0 {

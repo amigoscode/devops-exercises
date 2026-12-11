@@ -37,6 +37,9 @@ func main() {
 }
 
 // runTUI opens the Academy: the full-screen app (amigos with no arguments).
+// startupNotice is shown in the Academy's status line when it opens (an automatic update).
+var startupNotice string
+
 func runTUI() int {
 	h, err := findHome()
 	if err != nil {
@@ -57,6 +60,7 @@ func runTUI() int {
 	}
 	defer ops.Cleanup()
 	m := newModel(ops, courses, LoadProgress(h.Repo))
+	m.startFlash = startupNotice
 
 	// Paint the whole terminal in the Amigoscode navy (OSC 11) and restore it on exit
 	// (OSC 111). Terminals that don't support it simply keep their own dark/light bg.

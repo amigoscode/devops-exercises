@@ -1,6 +1,7 @@
 # Release builds of the amigos command (academy/), with every course packed inside.
 #
-# Released by pushing a tag:   git tag v1.0.0 && git push origin v1.0.0
+# Released on every push to main that changes a course or the CLI (the workflow tags
+# the next patch version), or by pushing a tag yourself: git tag v1.1.0 && git push origin v1.1.0
 # (.github/workflows/release.yml runs GoReleaser). Try it locally without publishing:
 #   docker run --rm -v "$PWD:/src" -w /src goreleaser/goreleaser release --snapshot --clean
 version: 2
