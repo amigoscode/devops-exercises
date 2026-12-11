@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -68,15 +69,75 @@ func (b *bannerCmd) viewerCmd() (string, error) {
 	return strings.Join(append(parts, shq(self), "__pane", shq(b.sec.Key())), " "), nil
 }
 
-// splitHeader replaces the full banner in the left pane: the questions are next to it.
+// splitHeader replaces the full banner in the left pane: the questions are next to
+// it, so it lists what can be typed here instead.
 func (b *bannerCmd) splitHeader() string {
-	cCmd := "check"
-	if b.sec.Course.PSQL {
-		cCmd = ":check"
+	return "\x1b[2J\x1b[H\n" + margin + sBold.Render(b.sec.Course.Title+" › "+b.sec.Num+" "+b.sec.Title) +
+		sMuted.Render("   ·   your questions are on the right →") + "\n\n" +
+		renderCommands(shellCommands(b.sec, true)) + "\n\n"
+}
+
+// ---- what can be typed in a section's terminal ----------------------------------
+
+type shellCmd struct{ name, what string }
+
+// shellCommands lists the commands a section's terminal knows (see Ops.Shell, which
+// defines them). split leaves out `questions`: they are already on screen.
+func shellCommands(s *Section, split bool) []shellCmd {
+	c := s.Course
+	check, questions := "check", "questions"
+	if c.PSQL {
+		check, questions = ":check", ":questions"
 	}
-	return "\x1b[2J\x1b[H\n" + margin + sBold.Render(b.sec.Course.Title+" › "+b.sec.Num+" "+b.sec.Title) + "\n" +
-		margin + sMuted.Render("Your questions are on the right →   type ") + sBold.Render(cCmd) +
-		sMuted.Render(" to grade your work  ·  ") + sBold.Render("exit") + sMuted.Render(" when you are done") + "\n\n"
+	out := []shellCmd{{check, "grade your work - as often as you like"}}
+	if !split {
+		out = append(out, shellCmd{questions, "show the questions again"})
+	}
+	if c.Kind == KindHost {
+		if c.AWS {
+			out = append(out,
+				shellCmd{"login", "sign the checker in to your AWS account"},
+				shellCmd{"whoami", "which AWS account the checker is signed in to"})
+		}
+		if exists(filepath.Join(s.Dir, "clean.sh")) {
+			if c.AWS {
+				out = append(out,
+					shellCmd{"cleanup", "delete everything this section built in your AWS account (stops the billing)"},
+					shellCmd{"reset", "delete it all and set this section up fresh"})
+			} else {
+				out = append(out,
+					shellCmd{"cleanup", "remove this section's containers, images, volumes and networks"},
+					shellCmd{"reset", "throw this section away and set it up fresh"})
+			}
+		}
+		if c.AWS {
+			out = append(out, shellCmd{"logout", "sign the checker out of your AWS account"})
+		}
+		out = append(out, shellCmd{"commands", "show this list again"})
+	}
+	return append(out, shellCmd{"exit", "leave - your work is checked and your progress saved"})
+}
+
+func renderCommands(cmds []shellCmd) string {
+	var lines []string
+	for _, c := range cmds {
+		lines = append(lines, margin+sBold.Render(padRight(c.name, 11))+sMuted.Render(c.what))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func cleanupQuestion(s *Section) string {
+	if s.Course.AWS {
+		return "Delete everything " + s.Num + " " + s.Title + " built in your AWS account?"
+	}
+	return "Remove everything " + s.Slug + " created (containers, images, volumes, networks) and the files in its sandbox folder?"
+}
+
+func resetQuestion(s *Section) string {
+	if s.Course.AWS {
+		return "Delete everything " + s.Num + " " + s.Title + " built in your AWS account and set the section up fresh?"
+	}
+	return "Throw away " + s.Slug + "'s containers and the files in its sandbox folder, and set it up fresh?"
 }
 
 // runSplit runs the shell side by side with the questions. ok is false when tmux

@@ -604,14 +604,8 @@ func (m *model) shellBanner(s *Section) string {
 		}
 		b = append(b, "")
 	}
-	qCmd, cCmd := "questions", "check"
-	if s.Course.PSQL {
-		qCmd, cCmd = ":questions", ":check"
-	}
-	b = append(b, margin+sFaint.Render(strings.Repeat("─", w)),
-		margin+sMuted.Render("Type ")+sBold.Render(qCmd)+sMuted.Render(" to see these again  ·  ")+
-			sBold.Render(cCmd)+sMuted.Render(" to check your work  ·  ")+
-			sBold.Render("exit")+sMuted.Render(" to go back (progress is saved)"), "", "")
+	b = append(b, margin+sFaint.Render(strings.Repeat("─", w)), margin+sBrand.Render("WHAT YOU CAN TYPE HERE"),
+		renderCommands(shellCommands(s, false)), "", "")
 	return "\x1b[2J\x1b[H" + strings.Join(b, "\n")
 }
 

@@ -293,7 +293,17 @@ func (o *Ops) Shell(s *Section, banner string) *bannerCmd {
 		ps := "function check { & " + psq(self) + " " + CourseAlias(c) + " verify " + s.Slug + " }; " +
 			"function questions { Get-Content " + psq(qFile) + " }"
 		if c.AWS {
-			ps += "; function login { & " + psq(self) + " aws login }; function whoami { & " + psq(self) + " aws whoami }"
+			ps += "; function login { & " + psq(self) + " aws login }; function whoami { & " + psq(self) + " aws whoami }" +
+				"; function logout { & " + psq(self) + " aws logout }"
+		}
+		for _, sc := range []struct{ name, verb, q string }{
+			{"cleanup", "stop", cleanupQuestion(s)}, {"reset", "reset", resetQuestion(s)},
+		} {
+			ps += "; function " + sc.name + " { if ((Read-Host " + psq(sc.q+" [y/N]") + ") -match '^(y|yes)$') { & " +
+				psq(self) + " " + CourseAlias(c) + " " + sc.verb + " " + s.Slug + " } else { 'Nothing changed.' } }"
+		}
+		if cFile, err := o.writeScratch("commands.txt", "\n"+renderCommands(shellCommands(s, false))+"\n"); err == nil {
+			ps += "; function commands { Get-Content " + psq(cFile) + " }"
 		}
 		cmd := wrap("powershell", "-NoLogo", "-NoExit", "-Command", ps)
 		cmd.Dir = c.Dir
@@ -322,6 +332,17 @@ func (o *Ops) Shell(s *Section, banner string) *bannerCmd {
 			// `aws login` here would run the student's own AWS CLI (which may refuse, or
 			// sign in the wrong thing). In this terminal it means the course checker.
 			rcText += "aws() { case \"$1\" in login|whoami|logout) echo '(the course checker - same as typing: '\"$1\"')'; \"$1\" ;; *) command aws \"$@\" ;; esac; }\n"
+		}
+		// cleanup / reset: the section's clean.sh deletes everything it built (AWS
+		// resources, or Docker containers, images, volumes and networks). Asked first.
+		runnerSh := "COURSE_LAUNCHER=academy bash " + shq(filepath.Join(c.Dir, "runner.sh"))
+		ask := func(q string) string {
+			return "printf '%s [y/N] ' " + shq(q) + "; read -r a; case \"$a\" in y|Y|yes|YES) ;; *) echo 'Nothing changed.'; return 1 ;; esac; "
+		}
+		rcText += "cleanup() { " + ask(cleanupQuestion(s)) + runnerSh + " stop " + shq(s.Slug) + "; mkdir -p \"$SB\"; }\n"
+		rcText += "reset() { " + ask(resetQuestion(s)) + runnerSh + " reset " + shq(s.Slug) + "; }\n"
+		if cFile, err := o.writeScratch("commands.txt", "\n"+renderCommands(shellCommands(s, false))+"\n"); err == nil {
+			rcText += "commands() { cat " + shq(cFile) + "; }\n"
 		}
 		switch {
 		case s.Verify != "":
