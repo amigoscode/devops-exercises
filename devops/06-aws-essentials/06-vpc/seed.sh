@@ -7,7 +7,7 @@
 #
 # Runs inside the AWS CLI container, after lib/aws.sh.
 
-signed_in || { echo "Not signed in - run: ${LAUNCHER:-./course.sh} login"; exit 1; }
+signed_in || { echo "Not signed in - run: $(hint login)"; exit 1; }
 
 echo "Setting up 06-vpc:"
 if aws ec2 describe-key-pairs --key-names amigos-key >/dev/null 2>&1; then
@@ -17,7 +17,7 @@ else
 fi
 old="$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=amigos-vpc --query 'Vpcs[].VpcId' --output text 2>/dev/null)"
 if [ -n "$old" ] && [ "$old" != None ]; then
-  echo "  you already have amigos-vpc ($old) - carry on with it, or start over: ${LAUNCHER:-./course.sh} reset 06-vpc"
+  echo "  you already have amigos-vpc ($old) - carry on with it, or start over: $(hint reset 06-vpc)"
 fi
 echo
 echo "Ready for the console: create amigos-vpc (VPC → Your VPCs → Create VPC → VPC only)."

@@ -238,6 +238,6 @@ if [ -n "$running$stopped$ips" ]; then
   [ -n "$stopped" ] && echo "   - stopped amigos-web: $stopped  (no server charge, but its disk still is)"
   [ -n "$ips" ]     && echo "   - Elastic IPs: $ips  (\$0.005/hour each)"
   [ -n "$idle" ]    && echo "     not attached to anything: $idle - release it if you don't need it"
-  echo "   When you are done: ${LAUNCHER:-./course.sh} stop 02-ec2"
+  echo "   When you are done: $(hint stop 02-ec2)"
 fi
 exit 0

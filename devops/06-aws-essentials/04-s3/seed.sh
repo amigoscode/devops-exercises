@@ -7,7 +7,7 @@
 #
 # Runs inside the AWS CLI container, after lib/aws.sh.
 
-signed_in || { echo "Not signed in - run: ${LAUNCHER:-./course.sh} login"; exit 1; }
+signed_in || { echo "Not signed in - run: $(hint login)"; exit 1; }
 POLICY_ARN="arn:aws:iam::$ACCOUNT:policy/S3ReadOnlyCourse"
 TAGS="Key=$TAG_KEY,Value=$TAG_VALUE Key=$SEED_KEY,Value=04-s3"
 

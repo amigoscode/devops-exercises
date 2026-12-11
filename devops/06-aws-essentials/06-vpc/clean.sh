@@ -9,7 +9,7 @@
 #
 # Runs inside the AWS CLI container, after lib/aws.sh.
 
-signed_in || { echo "Not signed in - run: ${LAUNCHER:-./course.sh} login"; exit 1; }
+signed_in || { echo "Not signed in - run: $(hint login)"; exit 1; }
 
 echo "Deleting what section 06 created:"
 

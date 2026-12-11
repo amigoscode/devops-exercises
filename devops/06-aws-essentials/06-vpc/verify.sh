@@ -364,6 +364,6 @@ if [ -n "$running$live_nats$loose_eips" ]; then
   [ -n "$running" ] && echo "   - running servers: $running  (about \$0.015/hour each)"
   [ -n "$live_nats" ] && echo "   - NAT gateway: $live_nats  (\$0.045/hour + \$0.005/hour for its Elastic IP - about \$36 a month if you forget it)"
   [ -n "$loose_eips" ] && echo "   - Elastic IPs attached to nothing: $loose_eips  (\$0.005/hour each - release them: EC2 → Elastic IPs)"
-  echo "   When you are done: ${LAUNCHER:-./course.sh} stop 06-vpc"
+  echo "   When you are done: $(hint stop 06-vpc)"
 fi
 exit 0

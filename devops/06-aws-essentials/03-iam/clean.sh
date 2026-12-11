@@ -8,7 +8,7 @@
 #
 # Runs inside the AWS CLI container, after lib/aws.sh (which has the delete_* helpers).
 
-signed_in || { echo "Not signed in - run: ${LAUNCHER:-./course.sh} login"; exit 1; }
+signed_in || { echo "Not signed in - run: $(hint login)"; exit 1; }
 POLICY_ARN="arn:aws:iam::$ACCOUNT:policy/S3ReadOnlyCourse"
 
 echo "Deleting what section 03 created (amigos-admin and Admins are kept):"

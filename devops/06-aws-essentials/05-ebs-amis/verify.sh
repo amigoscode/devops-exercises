@@ -284,6 +284,6 @@ if [ -n "$running$allvols$AMI_ID" ] || [ "${nsnaps:-0}" -gt 0 ] 2>/dev/null; the
   [ -n "$allvols" ] && echo "   - volumes: $allvols  (\$0.08 per GiB-month)"
   [ "${nsnaps:-0}" -gt 0 ] 2>/dev/null && echo "   - snapshots: $nsnaps  (\$0.05 per GiB-month)"
   [ -n "$AMI_ID" ] && echo "   - your AMI amigos-web-ami: $AMI_ID  (billed as its snapshots)"
-  echo "   When you are done: ${LAUNCHER:-./course.sh} stop 05-ebs-amis"
+  echo "   When you are done: $(hint stop 05-ebs-amis)"
 fi
 exit 0

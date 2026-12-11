@@ -29,16 +29,32 @@ signed_in() {
   [ -n "$ACCOUNT" ]
 }
 
+# hint prints a command the way the student types it where they are. In the Academy's
+# AWS terminal (LAUNCHER=academy) that is just `login`, `cleanup` or `reset`;
+# elsewhere `amigos aws login`, `./course.sh stop 02-ec2`, ...
+hint() {
+  local l="${LAUNCHER:-./course.sh}"
+  if [ "$l" = academy ]; then
+    case "$1" in
+      stop) echo cleanup ;;
+      login | whoami | logout | reset) echo "$1" ;;
+      *) echo "amigos aws $*" ;;
+    esac
+  else
+    echo "$l $*"
+  fi
+}
+
 # When the checker is not signed in, nothing can be checked: print every graded
 # task as not done, pointing at `login`, and stop.
 #   require_login "1.3 Root user has MFA" "2.1 ..."
 require_login() {
   signed_in && return 0
   echo "  The checker is not signed in to your AWS account (or the sign-in expired)."
-  echo "  Sign in with:  ${LAUNCHER:-./course.sh} login"
+  echo "  Sign in with:  $(hint login)"
   echo
   local t
-  for t in "$@"; do no "$t - sign the checker in first"; done
+  for t in "$@"; do no "$t - sign the checker in first: $(hint login)"; done
   score
   exit 0
 }

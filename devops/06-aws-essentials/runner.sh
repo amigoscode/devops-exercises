@@ -93,19 +93,35 @@ run_script() {
     --entrypoint bash "$IMAGE" -s
 }
 
+# hint prints a command the way the student types it where they are. In the Academy's
+# AWS terminal (LAUNCHER=academy) that is just `login`, `cleanup` or `reset`;
+# elsewhere `amigos aws login`, `./course.sh stop 02-ec2`, ...
+hint() {
+  local l="${LAUNCHER:-./course.sh}"
+  if [ "$l" = academy ]; then
+    case "$1" in
+      stop) echo cleanup ;;
+      login | whoami | logout | reset) echo "$1" ;;
+      *) echo "amigos aws $*" ;;
+    esac
+  else
+    echo "$l $*"
+  fi
+}
+
 signed_in() { cli -- sts get-caller-identity >/dev/null 2>&1; }
 
 need_login() {
   signed_in && return 0
   echo "The checker is not signed in to your AWS account (or the sign-in expired)."
-  echo "Sign in first:  $LAUNCHER login"
+  echo "Sign in first:  $(hint login)"
   exit 1
 }
 
 whoami_report() {
   local arn acct plan
   arn="$(cli -- sts get-caller-identity --query Arn --output text 2>/dev/null)" || {
-    echo "Not signed in. Run: $LAUNCHER login"; return 1; }
+    echo "Not signed in. Run: $(hint login)"; return 1; }
   acct="$(cli -- sts get-caller-identity --query Account --output text 2>/dev/null)"
   echo "Account : $acct"
   case "$arn" in
@@ -207,7 +223,7 @@ case "$CMD" in
     echo "  1. Open the link below in your browser and sign in to AWS as usual."
     echo "  2. AWS then shows you a code. Copy it, paste it here and press Enter."
     echo
-    cli ${tty[@]+"${tty[@]}"} -- login --remote || { echo; echo "Sign-in did not finish. Run '$LAUNCHER login' to try again."; exit 1; }
+    cli ${tty[@]+"${tty[@]}"} -- login --remote || { echo; echo "Sign-in did not finish. Run '$(hint login)' to try again."; exit 1; }
     echo
     whoami_report
     ;;

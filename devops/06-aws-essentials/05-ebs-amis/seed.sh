@@ -9,7 +9,7 @@
 #
 # Runs inside the AWS CLI container, after lib/aws.sh.
 
-signed_in || { echo "Not signed in - run: ${LAUNCHER:-./course.sh} login"; exit 1; }
+signed_in || { echo "Not signed in - run: $(hint login)"; exit 1; }
 SEED=05-ebs-amis
 
 echo "Setting up $SEED:"

@@ -230,7 +230,7 @@ pdecision() {
     ${2:+--resource-arns "$2"} --query 'EvaluationResults[0].EvalDecision' --output text 2>/dev/null
 }
 if [ -z "$pdoc" ]; then
-  no "3.4 the policy S3ReadOnlyCourse is missing - run: ${LAUNCHER:-./course.sh} start 04-s3 (it creates it)"
+  no "3.4 the policy S3ReadOnlyCourse is missing - run: $(hint start 04-s3) (it creates it)"
 else
   allow="" deny="" errors=""
   while read -r action resource; do
@@ -415,6 +415,6 @@ if [ -n "$running$stopped" ]; then
   echo "⚠️  Billed by the hour in us-east-1 right now:"
   [ -n "$running" ] && echo "   - running amigos-reader: $running  (server + public IP, about \$0.015/hour)"
   [ -n "$stopped" ] && echo "   - stopped amigos-reader: $stopped  (no server charge, but its disk still is)"
-  echo "   When you are done: ${LAUNCHER:-./course.sh} stop 04-s3"
+  echo "   When you are done: $(hint stop 04-s3)"
 fi
 exit 0
