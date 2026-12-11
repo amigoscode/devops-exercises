@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 var errNotStarted = errors.New("not started")
@@ -172,13 +173,21 @@ func (b *bannerCmd) SetStdin(r io.Reader)  { b.Cmd.Stdin = r }
 func (b *bannerCmd) SetStdout(w io.Writer) { b.Cmd.Stdout = w }
 func (b *bannerCmd) SetStderr(w io.Writer) { b.Cmd.Stderr = w }
 func (b *bannerCmd) Run() error {
-	if b.sec != nil && splitWanted(b.Cmd.Stdout) {
-		if ok, err := b.runSplit(); ok {
-			return err
+	tip := ""
+	if b.sec != nil {
+		var ok bool
+		if ok, tip = splitCheck(b.Cmd.Stdout); ok {
+			if done, err := b.runSplit(); done {
+				return err
+			}
 		}
 	}
 	if b.Cmd.Stdout != nil {
 		fmt.Fprint(b.Cmd.Stdout, b.banner)
+		if tip != "" {
+			w := min(max(termWidth()-4, 40), 100)
+			fmt.Fprint(b.Cmd.Stdout, indent(sAmber.Render(lipgloss.NewStyle().Width(w).Render(tip)), margin)+"\n\n")
+		}
 	}
 	return b.Cmd.Run()
 }

@@ -57,12 +57,14 @@ same Academy straight from your copy of the repo - see [Your own copy](#-your-ow
    the spot without leaving. Break anything you like (even `rm -rf`) - it can't touch
    your machine.
 
-   **Side by side:** if [tmux](https://github.com/tmux/tmux/wiki) is installed
-   (`brew install tmux`, `sudo apt install tmux`) and your terminal is at least 100
-   columns wide, the sandbox opens on the left with the questions on the right, and
+   **Side by side:** if [tmux](https://github.com/tmux/tmux/wiki) is installed (the
+   installer offers it; or `brew install tmux`, `sudo apt install tmux`) and your
+   terminal window is at least 100 columns wide, the sandbox opens on the left with the questions on the right, and
    they stay there while you work. Click a side to type in it, scroll with the mouse
    wheel, and press `c` on the right to tick off what already passes. Turn it off
-   with `AMIGOS_SPLIT=0`. On Windows the questions are printed at the top instead.
+   with `AMIGOS_SPLIT=0`. Without tmux, or in a narrower window, the questions are
+   printed at the top with a tip saying how to get them beside you. On Windows they
+   are printed at the top.
 4. **Type `exit` when you're done** - your work is checked instantly. Each question
    turns ✔ or ✘, the cursor jumps to the first one still open, and a ✘ tells you
    exactly what is missing.

@@ -33,16 +33,30 @@ const splitMinWidth = 100
 // splitWanted reports whether the shell should open side by side with the questions.
 // AMIGOS_SPLIT=0 turns it off.
 func splitWanted(stdout any) bool {
+	ok, _ := splitCheck(stdout)
+	return ok
+}
+
+// splitCheck says whether the side-by-side view can open and, when it can't for a
+// reason the student can fix, a tip saying how (printed above the questions).
+func splitCheck(stdout any) (ok bool, tip string) {
 	if runtime.GOOS == "windows" || os.Getenv("AMIGOS_SPLIT") == "0" {
-		return false
+		return false, ""
 	}
-	if f, ok := stdout.(*os.File); !ok || f != os.Stdout || !interactive() {
-		return false
+	if f, isFile := stdout.(*os.File); !isFile || f != os.Stdout || !interactive() {
+		return false, ""
 	}
 	if _, err := exec.LookPath("tmux"); err != nil {
-		return false
+		how := "brew install tmux"
+		if runtime.GOOS == "linux" {
+			how = "sudo apt install tmux"
+		}
+		return false, "Tip: install tmux (" + how + ") and your questions stay beside your terminal while you work."
 	}
-	return termWidth() >= splitMinWidth
+	if w := termWidth(); w < splitMinWidth {
+		return false, fmt.Sprintf("Tip: make this window wider (%d+ columns, it is %d now) and open the section again - your questions then stay beside your terminal.", splitMinWidth, w)
+	}
+	return true, ""
 }
 
 // paneEnv carries the settings that decide which courses and progress file the

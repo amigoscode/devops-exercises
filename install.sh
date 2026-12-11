@@ -8,7 +8,8 @@
 #   - in /usr/local/bin if you can write there, otherwise in ~/.local/bin
 #   - if that folder is not on your PATH yet, it is added to your shell's startup file
 #     (~/.zshrc, ~/.bashrc, fish's config). AMIGOS_NO_MODIFY_PATH=1 skips that.
-# AMIGOS_INSTALL_DIR picks the folder yourself. Run it again any time to update - or
+# If tmux is missing it offers to install it (brew, apt or dnf), so sandboxes open
+# side by side with their questions. AMIGOS_INSTALL_DIR picks the folder yourself. Run it again any time to update - or
 # just run `amigos update`.
 set -eu
 
@@ -96,6 +97,48 @@ elif [ "$on_path" = no ]; then
   say "$DEST is not on your PATH - add it to use amigos from anywhere."
 fi
 say ""
+# Sandboxes open side by side with their questions when tmux is installed, and
+# macOS doesn't ship it - offer to install it. AMIGOS_NO_TMUX=1 skips the question.
+offer_tmux() {
+  command -v tmux >/dev/null 2>&1 && return 0
+  [ "${AMIGOS_NO_TMUX:-}" = 1 ] && return 0
+  sudo=""
+  [ "$(id -u)" != 0 ] && sudo="sudo "
+  brew=""
+  for b in brew /opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/.linuxbrew/bin/brew; do
+    if command -v "$b" >/dev/null 2>&1; then brew="$b"; break; fi
+  done
+  if [ -n "$brew" ]; then
+    how="brew install tmux"; run="\"$brew\" install tmux"
+  elif command -v apt-get >/dev/null 2>&1; then
+    how="${sudo}apt install tmux"; run="${sudo}apt-get update -qq && ${sudo}apt-get install -y -qq tmux"
+  elif command -v dnf >/dev/null 2>&1; then
+    how="${sudo}dnf install tmux"; run="${sudo}dnf install -y -q tmux"
+  else
+    say "Tip: install tmux and your questions stay beside your terminal while you work."
+    say ""
+    return 0
+  fi
+  if ! (: </dev/tty) 2>/dev/null; then
+    say "Tip: $how - and your questions stay beside your terminal while you work."
+    say ""
+    return 0
+  fi
+  printf 'Install tmux too, so your questions stay beside your terminal while you work? (%s) [Y/n] ' "$how"
+  answer=""
+  read -r answer </dev/tty || answer=n
+  case "$answer" in
+    n|N|no|NO) say "Skipped. Install it any time: $how"; say ""; return 0 ;;
+  esac
+  if sh -c "$run"; then
+    say "tmux installed."
+  else
+    say "Could not install tmux - try it yourself: $how"
+  fi
+  say ""
+}
+offer_tmux
+
 say "Next:"
 say "  amigos doctor      check Docker and your setup"
 say "  amigos             open the Academy"
