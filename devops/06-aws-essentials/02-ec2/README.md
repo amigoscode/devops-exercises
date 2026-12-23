@@ -116,6 +116,9 @@ icacls $HOME\.ssh\amigos-key.pem /inheritance:r /grant:r "$($env:USERNAME):(R)"
   Enable**, **Select existing security group** → `web-sg`
 - **Advanced details** (click to expand it) → **User data** - the big text box at
   the very **bottom** of Advanced details. Paste in the whole script below.
+  Then **untick "User data has already been base64 encoded"**, the box under it -
+  the console ticks it for you. Your script is plain text and the console encodes
+  it at launch; left ticked, the script never runs and your home page never appears.
 
 The script is in the repo at `devops/06-aws-essentials/02-ec2/user-data.sh`, and
 below. Copy all of it, from `#!/bin/bash` to the last line. Easiest is straight from

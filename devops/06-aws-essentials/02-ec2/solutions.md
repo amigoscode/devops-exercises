@@ -42,7 +42,8 @@ launch new servers with it.
   group** → `web-sg`
 - **Configure storage**: leave the default (8 GiB gp3)
 - **Advanced details**: **Metadata version** → **V2 only (token required)** (the
-  default); **User data** → paste all of `user-data.sh`
+  default); **User data** → paste all of `user-data.sh`, then **untick** **User data has
+  already been base64 encoded** (it is ticked by default)
 
 → **Launch instance** → **View all instances**.
 

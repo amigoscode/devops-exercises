@@ -190,7 +190,7 @@ else
   if [ "$CODE" = 200 ] && grep -q 'amigos-web' /tmp/page; then
     ok "2.3 nginx runs in a container named 'web' and serves http://$PUBLIC_IP"
   elif [ "$CODE" = 200 ]; then
-    no "2.3 http://$PUBLIC_IP shows a page, but not yours - is /srv/www empty? user-data.sh must be pasted at launch"
+    no "2.3 http://$PUBLIC_IP shows a page, but not yours - is /srv/www empty? user-data.sh must be pasted at launch, with 'already been base64 encoded' unticked"
   else
     explain_no_answer 2.3 "$PUBLIC_IP"
   fi
