@@ -87,9 +87,14 @@ cli() {
 # container. The script is streamed in on stdin together with lib/aws.sh, so no
 # folder has to be mounted - this works the same on every OS and inside the Academy.
 run_script() {
-  cat "$HERE/lib/aws.sh" "$1" | docker run --rm -i \
+  cat "$HERE/lib/aws.sh" "$1" | aws_bash
+}
+
+# bash in the CLI container, reading its script from stdin.
+aws_bash() {
+  docker run --rm -i \
     -v "$SESSION_VOLUME:/aws" -e HOME=/aws \
-    -e AWS_REGION="$REGION" -e AWS_PAGER="" -e SECTION="$S" -e LAUNCHER="$LAUNCHER" \
+    -e AWS_REGION="$REGION" -e AWS_PAGER="" -e SECTION="${S:-}" -e LAUNCHER="$LAUNCHER" \
     --entrypoint bash "$IMAGE" -s
 }
 
@@ -110,6 +115,12 @@ hint() {
 }
 
 signed_in() { cli -- sts get-caller-identity >/dev/null 2>&1; }
+
+# Warns when the account comes from AWS's new (Builder ID) sign-up, which this
+# course does not fit. The check and the words live in lib/aws.sh.
+signup_check() {
+  { cat "$HERE/lib/aws.sh"; echo 'signed_in && new_signup_warning'; } | aws_bash || true
+}
 
 need_login() {
   signed_in && return 0
@@ -139,6 +150,8 @@ whoami_report() {
   else
     echo "Plan    : not the Free plan - anything left running is billed to your card"
   fi
+  echo
+  signup_check
 }
 
 # Accepts "01-account-safety", "account" or "1" and prints the real section name.
@@ -242,6 +255,7 @@ case "$CMD" in
   start)
     need_docker; pick "${1:-}"
     mkdir -p "$HERE/sandbox/$S"
+    signed_in && signup_check
     seed || exit 1
     echo
     echo "Ready: $S. Build it in the AWS console (region $REGION), then:"

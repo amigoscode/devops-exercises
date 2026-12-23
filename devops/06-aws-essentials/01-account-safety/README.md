@@ -48,11 +48,21 @@ anything.
 
 ## Tier 1 - Create and secure your account *(hint: account menu → Security credentials)*
 
-**1.1 (drill)** Create your AWS account at
-[aws.amazon.com/free](https://aws.amazon.com/free) and pick the **Free plan** when
-asked. You need an email address, a phone number and a card - on the Free plan AWS
-will not charge the card; it uses free credits instead. The email address and
-password you sign up with are your **root user**.
+**1.1 (drill)** Create your AWS account with **Sign up for AWS (advanced)**:
+[signin.aws.amazon.com/signup?request_type=register](https://signin.aws.amazon.com/signup?request_type=register).
+Pick the **Free plan** when asked. You need an email address, a phone number and a
+card - on the Free plan AWS will not charge the card; it uses free credits instead.
+The email address and password you sign up with are your **root user**.
+
+> **Use the advanced sign-up, not the default one.** The big "Create a free account"
+> button on aws.amazon.com/free opens AWS's *new* sign-up, where you sign in with an
+> AWS Builder ID (email, Google, GitHub...). That makes a different kind of account:
+> no root user, no account alias, no IAM users who can sign in to the console, and a
+> region you can't change. This course teaches all of those, so its checks can't pass
+> there. On that page, scroll down to **Sign up with advanced features** →
+> **Continue with advanced features** (the link above goes straight there). Already
+> made the other kind? Make a second account with the advanced sign-up - the checker
+> warns you when it is signed in to the wrong kind.
 
 > New accounts can take a few minutes (rarely a few hours) to be fully activated.
 > If a service says your account is "being verified", wait for the welcome email.

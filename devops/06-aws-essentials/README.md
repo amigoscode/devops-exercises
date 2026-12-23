@@ -21,8 +21,11 @@ looks at **your real AWS account**: you build everything in the AWS console, the
 the checker reads what you built - which users, buckets and instances exist, how
 they are configured - and grades it.
 
-- **Your own AWS account.** Section 01 walks you through creating one on the AWS
-  **Free plan**, which uses free credits instead of charging your card.
+- **Your own AWS account, made with "Sign up for AWS (advanced)".** Section 01 walks
+  you through creating one on the AWS **Free plan**, which uses free credits instead
+  of charging your card. AWS's default sign-up now makes a different kind of account
+  (you sign in with an AWS Builder ID): it has no root user, no IAM users who can use
+  the console, and a fixed region - so the labs and checks here don't fit it.
 - **Docker is still the only thing you install.** The checker is the official AWS
   CLI, run in a container. It signs in with `aws login` (your normal console sign-in
   in the browser) and gets short-lived credentials - you never create access keys.

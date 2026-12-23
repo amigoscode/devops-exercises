@@ -45,11 +45,39 @@ hint() {
   fi
 }
 
+# AWS has two sign-ups. "Sign up for AWS (new)" signs you in with an AWS Builder ID
+# and makes an account with no root user, no account alias, no IAM users who can
+# use the console, and one fixed region that is never us-east-1. This course is
+# built on the other one, "Sign up for AWS (advanced)". new_signup succeeds when the
+# signed-in account looks like the new kind: the role it signs in with, or an
+# organization rule (SCP) that blocks $AWS_REGION. Needs signed_in first.
+new_signup() {
+  case "${CALLER_ARN:-}" in *:assumed-role/AccountFullAccessRole/*) return 0 ;; esac
+  local err
+  err="$(aws ec2 describe-availability-zones --output text 2>&1 >/dev/null)"
+  case "$err" in *[Ss]ervice\ [Cc]ontrol\ [Pp]olic*) return 0 ;; esac
+  return 1
+}
+
+new_signup_warning() {
+  new_signup || return 0
+  cat <<EOF
+  ⚠️  This account looks like it was made with AWS's new sign-up (AWS Builder ID).
+     Those accounts have no root user, no account alias and no IAM users who can
+     sign in to the console, and AWS keeps them in one region that is not $AWS_REGION.
+     So many checks in this course can never pass on it - that is not your fault.
+     Fix: create an account with "Sign up for AWS (advanced)" (it has the Free plan too)
+       https://signin.aws.amazon.com/signup?request_type=register
+     then sign the checker in to it: $(hint logout), then $(hint login)
+
+EOF
+}
+
 # When the checker is not signed in, nothing can be checked: print every graded
 # task as not done, pointing at `login`, and stop.
 #   require_login "1.3 Root user has MFA" "2.1 ..."
 require_login() {
-  signed_in && return 0
+  signed_in && { new_signup_warning; return 0; }
   echo "  The checker is not signed in to your AWS account (or the sign-in expired)."
   echo "  Sign in with:  $(hint login)"
   echo
