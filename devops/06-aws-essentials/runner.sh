@@ -222,6 +222,37 @@ clean() {
   run_script "$SRC/clean.sh"
 }
 
+# link_helper waits for the sign-in link in the login output ($1), then opens it in
+# the browser and copies it to the clipboard - whatever this machine has for that.
+link_helper() {
+  local url="" i=0 did=()
+  while [ $i -lt 300 ]; do
+    url="$(grep -o 'https://[^[:space:]]*signin[^[:space:]]*/authorize?[^[:space:]]*' "$1" 2>/dev/null | head -n 1 | tr -d '\r')"
+    [ -n "$url" ] && break
+    sleep 0.2; i=$((i + 1))
+  done
+  [ -n "$url" ] || return 0
+  if   command -v pbcopy   >/dev/null 2>&1; then printf '%s' "$url" | pbcopy && did+=(copied)
+  elif command -v clip.exe >/dev/null 2>&1; then printf '%s' "$url" | clip.exe && did+=(copied)
+  elif command -v wl-copy  >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}" ]; then printf '%s' "$url" | wl-copy && did+=(copied)
+  elif command -v xclip    >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then printf '%s' "$url" | xclip -selection clipboard && did+=(copied)
+  fi
+  if [ -n "${BROWSER:-}" ]; then "$BROWSER" "$url" >/dev/null 2>&1 && did+=(opened)          # Codespaces
+  elif [ "$(uname)" = Darwin ]; then open "$url" >/dev/null 2>&1 && did+=(opened)
+  elif command -v rundll32 >/dev/null 2>&1; then rundll32 url.dll,FileProtocolHandler "$url" && did+=(opened)   # Git Bash
+  elif command -v wslview  >/dev/null 2>&1; then wslview "$url" >/dev/null 2>&1 && did+=(opened)
+  elif command -v xdg-open >/dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then xdg-open "$url" >/dev/null 2>&1 && did+=(opened)
+  fi
+  sleep 0.3   # let AWS finish printing its prompt first
+  case "${did[*]:-}" in
+    "copied opened") printf '\n\n  ✔ Opened in your browser, and copied (paste it into the address bar if the tab is not there).\n' ;;
+    opened)          printf '\n\n  ✔ Opened in your browser.\n' ;;
+    copied)          printf '\n\n  ✔ Copied - paste it into your browser'"'"'s address bar.\n' ;;
+    *)               return 0 ;;
+  esac
+  printf '  Sign in there, then paste the code here and press Enter: '
+}
+
 LAUNCHER="${COURSE_LAUNCHER:-./course.sh}"
 CMD="${1:-help}"
 shift || true
@@ -233,10 +264,21 @@ case "$CMD" in
     cli -- configure set region "$REGION" >/dev/null
     echo "Signing the checker in to your AWS account."
     echo
-    echo "  1. Open the link below in your browser and sign in to AWS as usual."
+    echo "  1. Sign in to AWS with the link below. It opens in your browser by itself"
+    echo "     where it can; otherwise copy all of it - it is long and runs over several lines."
     echo "  2. AWS then shows you a code. Copy it, paste it here and press Enter."
     echo
-    cli ${tty[@]+"${tty[@]}"} -- login --remote || { echo; echo "Sign-in did not finish. Run '$(hint login)' to try again."; exit 1; }
+    # The link is ~400 characters, so it wraps and is hard to click or copy whole
+    # (a piece of it gives "Bad Request"). Watch the output for it, then open it in
+    # the browser and put it on the clipboard.
+    out="$(mktemp)"
+    link_helper "$out" &
+    helper=$!
+    trap 'kill "$helper" 2>/dev/null; rm -f "$out"' EXIT
+    cli ${tty[@]+"${tty[@]}"} -- login --remote | tee "$out"
+    rc=${PIPESTATUS[0]}
+    kill "$helper" 2>/dev/null
+    [ "$rc" = 0 ] || { echo; echo "Sign-in did not finish. Run '$(hint login)' to try again."; exit 1; }
     echo
     whoami_report
     ;;

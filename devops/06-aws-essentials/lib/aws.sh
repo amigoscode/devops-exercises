@@ -18,6 +18,16 @@ note() { printf '     %s\n' "$1"; }
 score() {
   echo
   echo "Score: $pass passed, $fail failed."
+  # The most common reason for a ✘ on work that was done: it was built in another
+  # region (the console remembers the last one used). Not for IAM and billing,
+  # which are global.
+  if [ "$fail" -gt 0 ] && [ -n "${ACCOUNT:-}" ]; then
+    case "${SECTION:-}" in 01-*|03-*) ;; *)
+      echo
+      echo "Built it but still ❌? Check the region menu, top right of the AWS console:"
+      echo "it must say US East (N. Virginia) - $AWS_REGION is the only region checked." ;;
+    esac
+  fi
 }
 
 # Sets ACCOUNT and CALLER_ARN. Fails when the checker is not signed in.

@@ -11,8 +11,9 @@ package main
 //   - Already inside tmux: the questions open as a pane next to the current one,
 //     the shell runs where the student is, and the pane is closed afterwards.
 //
-// The right pane runs `amigos __pane <section key>`: a small scrollable viewer
-// that re-renders the questions to the pane's width (see runPane).
+// The right pane runs `amigos __pane <section key>`: a small viewer that shows one
+// question at a time (←→ to move, a for all of them in one scroll), re-rendered to
+// the pane's width (see runPane).
 
 import (
 	"fmt"
@@ -21,7 +22,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
+	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -80,14 +83,23 @@ func (b *bannerCmd) viewerCmd() (string, error) {
 	for _, kv := range paneEnv() {
 		parts = append(parts, shq(kv))
 	}
+	for _, kv := range b.Cmd.Env {
+		if strings.HasPrefix(kv, "AMIGOS_CHECK_FILE=") {
+			parts = append(parts, shq(kv))
+		}
+	}
 	return strings.Join(append(parts, shq(self), "__pane", shq(b.sec.Key())), " "), nil
 }
 
 // splitHeader replaces the full banner in the left pane: the questions are next to
 // it, so it lists what can be typed here instead.
 func (b *bannerCmd) splitHeader() string {
+	region := ""
+	if b.sec.Course.AWS {
+		region = margin + regionReminder() + "\n\n"
+	}
 	return "\x1b[2J\x1b[H\n" + margin + sBold.Render(b.sec.Course.Title+" › "+b.sec.Num+" "+b.sec.Title) +
-		sMuted.Render("   ·   your questions are on the right →") + "\n\n" +
+		sMuted.Render("   ·   your questions are on the right →") + "\n\n" + region +
 		renderCommands(shellCommands(b.sec, true)) + "\n\n"
 }
 
@@ -174,6 +186,15 @@ func (b *bannerCmd) runSplit() (ok bool, err error) {
 		return true, b.Cmd.Run()
 	}
 
+	// Cover the screen straight away: the app has just let go of the terminal, and
+	// until tmux draws, the shell's old screen would show through for a moment.
+	fmt.Fprint(b.Cmd.Stdout, "\x1b[?1049h\x1b[2J\x1b[H")
+	defer func() {
+		if !ok { // falling back to the plain shell: give its screen back
+			fmt.Fprint(b.Cmd.Stdout, "\x1b[?1049l")
+		}
+	}()
+
 	dir, err := os.MkdirTemp("", "amigos-split-")
 	if err != nil {
 		return false, nil
@@ -208,7 +229,7 @@ func (b *bannerCmd) runSplit() (ok bool, err error) {
 	}
 
 	conf := dir + "/tmux.conf"
-	if err := os.WriteFile(conf, []byte(splitConf), 0o600); err != nil {
+	if err := os.WriteFile(conf, []byte(splitConf+copyConf()), 0o600); err != nil {
 		return false, nil
 	}
 
@@ -226,8 +247,10 @@ func (b *bannerCmd) runSplit() (ok bool, err error) {
 	}
 	cmd.Env = env
 	err = cmd.Run()
-	// tmux says "[server exited]" as it hands the terminal back; take that line away.
-	fmt.Fprint(b.Cmd.Stdout, "\r\x1b[1A\x1b[2K")
+	// tmux drew on the covered screen (smcup@ above: it does not switch screens
+	// itself), so nothing flashes now; clear its "[server exited]" before the app
+	// draws again.
+	fmt.Fprint(b.Cmd.Stdout, "\x1b[2J\x1b[H")
 	if err != nil {
 		// tmux reports an error when its server is shut down under it, which is
 		// how every session ends - only treat a failure to start as a failure.
@@ -245,10 +268,11 @@ set -g escape-time 0
 set -g history-limit 10000
 set -g default-terminal "tmux-256color"
 set -as terminal-features ",*:RGB"
+set -ga terminal-overrides ",*:smcup@:rmcup@"
 set -g status-position bottom
 set -g status-style "bg=default,fg=#8b84a6"
 set -g status-left ""
-set -g status-right " click a side to type in it  ·  wheel scrolls  ·  exit (left) ends "
+set -g status-right " click a side to type in it  ·  drag to copy  ·  wheel scrolls  ·  exit (left) ends "
 set -g status-right-length 120
 set -g window-status-format ""
 set -g window-status-current-format ""
@@ -256,6 +280,41 @@ set -g pane-border-style "fg=#3b3456"
 set -g pane-active-border-style "fg=#a78bfa"
 set -g pane-border-lines heavy
 `
+
+// copyConf makes a mouse selection land on the system clipboard. With the mouse on,
+// tmux does the selecting, not the terminal, and a long line (like the AWS sign-in
+// link) is wrapped over several screen lines; tmux copies it back as one line.
+// set-clipboard hands it to terminals that take it (iTerm2, Ghostty, kitty, WezTerm,
+// Windows Terminal), and the clipboard tool covers the rest (macOS Terminal).
+func copyConf() string {
+	// The questions pane takes the mouse (for the wheel), so by default tmux hands a
+	// drag there to the app and nothing gets selected. Make a drag select text in
+	// either pane; clicks and the wheel still reach the app.
+	conf := "set -s set-clipboard on\n" +
+		"bind -n MouseDrag1Pane if -F '#{pane_in_mode}' 'send -M' 'copy-mode -M'\n"
+	var tool string
+	switch {
+	case runtime.GOOS == "darwin":
+		tool = "pbcopy"
+	case os.Getenv("WAYLAND_DISPLAY") != "" && haveCmd("wl-copy"):
+		tool = "wl-copy"
+	case os.Getenv("DISPLAY") != "" && haveCmd("xclip"):
+		tool = "xclip -selection clipboard"
+	case haveCmd("clip.exe"): // WSL
+		tool = "clip.exe"
+	}
+	if tool != "" {
+		for _, table := range []string{"copy-mode", "copy-mode-vi"} {
+			conf += fmt.Sprintf("bind -T %s MouseDragEnd1Pane send -X copy-pipe-and-cancel %q\n", table, tool)
+		}
+	}
+	return conf
+}
+
+func haveCmd(name string) bool {
+	_, err := exec.LookPath(name)
+	return err == nil
+}
 
 // ---- the questions pane --------------------------------------------------------
 
@@ -266,6 +325,11 @@ type paneModel struct {
 	ready    bool
 	checking bool
 	note     string
+	spin     spinner.Model
+	since    time.Time
+	q        int  // the question on screen
+	all      bool // every question in one scroll instead of one at a time
+	started  bool // q has been set to the first open question
 }
 
 type paneCheckedMsg struct {
@@ -301,9 +365,51 @@ func runPane(key string) int {
 
 func (p *paneModel) Init() tea.Cmd { return nil }
 
-func (p *paneModel) content() string {
+// model is a throwaway main-screen model for this section, to reuse its rendering.
+func (p *paneModel) model() *model {
 	m := newModel(p.a.ops, p.a.courses, p.a.prog)
-	m.w = p.vp.Width + 2
+	m.w, m.sec = p.vp.Width+2, p.sec
+	return m
+}
+
+func (p *paneModel) content() string {
+	if p.all || len(p.sec.Tasks) == 0 {
+		return p.allContent()
+	}
+	m := p.model()
+	qs := p.sec.Tasks
+	if !p.started {
+		p.q, p.started = m.firstOpenQuestion(), true
+	}
+	p.q = min(max(p.q, 0), len(qs)-1)
+	q := qs[p.q]
+	w := p.vp.Width
+
+	head := " " + sBold.Render(p.sec.Num+" "+p.sec.Title)
+	count := sMuted.Render(fmt.Sprintf("%d/%d ", p.q+1, len(qs)))
+	out := []string{"", spread(truncateANSI(head, w-lipgloss.Width(count)-1), count, w)}
+	if d, t := m.questionCounts(p.sec); t > 0 {
+		done := " " + sBold.Render(fmt.Sprintf("%d/%d", d, t)) + sMuted.Render(" done")
+		out = append(out, " "+Bar(d, t, max(w-lipgloss.Width(done)-3, 6))+done)
+	}
+	if p.sec.Course.AWS {
+		out = append(out, " "+truncateANSI(sAmber.Render("Region: ")+sBold.Render("US East (N. Virginia)")+sMuted.Render(" · us-east-1"), w-1))
+	}
+	for _, l := range questionStrip(p.sec, qs, p.a.prog.Peek(p.sec.Key()), p.q, w-2) {
+		out = append(out, " "+l)
+	}
+	out = append(out, "")
+	if q.Tier > 0 {
+		out = append(out, " "+tierLabel(p.sec, q.Tier))
+	}
+	out = append(out, " "+sBrand.Render("Question "+q.ID), "")
+	out = append(out, m.questionDetail(q, w-3))
+	return strings.Join(out, "\n")
+}
+
+// allContent is every question in one scroll, as the terminal prints them.
+func (p *paneModel) allContent() string {
+	m := p.model()
 	text := strings.TrimPrefix(m.shellBanner(p.sec), "\x1b[2J\x1b[H")
 	// Drop the banner's closing "type questions / check / exit" line: the left pane
 	// says how to check, and this pane has its own footer.
@@ -315,12 +421,27 @@ func (p *paneModel) content() string {
 
 func (p *paneModel) footer() string {
 	left := sMuted.Render(" ↑↓ scroll · ") + sBold.Render("c") + sMuted.Render(" check")
+	if len(p.sec.Tasks) > 0 {
+		if p.all {
+			left = sMuted.Render(" ↑↓ scroll · ") + sBold.Render("a") + sMuted.Render(" one at a time · ") + sBold.Render("c") + sMuted.Render(" check")
+		} else {
+			left = sBold.Render(" ←→") + sMuted.Render(" question · ↑↓ scroll · ") + sBold.Render("a") + sMuted.Render(" all · ") + sBold.Render("c") + sMuted.Render(" check")
+		}
+	}
 	if p.checking {
 		left = sMuted.Render(" Checking your work ...")
 	} else if p.note != "" {
 		left = " " + p.note
 	}
 	return lipgloss.NewStyle().MaxWidth(p.vp.Width).Render(left)
+}
+
+// show moves to question i (clamped) and starts it at the top.
+func (p *paneModel) show(i int) {
+	p.q = min(max(i, 0), len(p.sec.Tasks)-1)
+	p.note = ""
+	p.vp.SetContent(p.content())
+	p.vp.GotoTop()
 }
 
 func (p *paneModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -334,6 +455,13 @@ func (p *paneModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		p.vp.SetContent(p.content())
 		return p, nil
+	case spinner.TickMsg:
+		if !p.checking {
+			return p, nil
+		}
+		var cmd tea.Cmd
+		p.spin, cmd = p.spin.Update(msg)
+		return p, cmd
 	case paneCheckedMsg:
 		p.checking = false
 		res := ParseResult(msg.out)
@@ -346,6 +474,9 @@ func (p *paneModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			p.note = sMuted.Render("No result - see the check in the left pane")
 		default:
 			p.a.prog.Get(p.sec.Key()).Apply(res, msg.out)
+			if f := os.Getenv("AMIGOS_CHECK_FILE"); f != "" { // leaving the terminal uses it
+				_ = os.WriteFile(f, []byte(msg.out), 0o644)
+			}
 			mark := sGreen.Render("✔")
 			if res.Fail > 0 {
 				mark = sBrand.Render("›")
@@ -364,12 +495,31 @@ func (p *paneModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if p.checking || (p.sec.Verify == "" && p.sec.SelfCheck == "") {
 				return p, nil
 			}
-			p.checking, p.note = true, ""
+			p.checking, p.note, p.since = true, "", time.Now()
+			p.spin = spinner.New()
+			p.spin.Spinner = spinner.Spinner{Frames: []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}, FPS: time.Second / 12}
 			ops, sec := p.a.ops, p.sec
-			return p, func() tea.Msg {
+			return p, tea.Batch(p.spin.Tick, func() tea.Msg {
 				out, err := ops.Verify(sec)
 				return paneCheckedMsg{out, err}
+			})
+		case "right", "l", "n", "tab":
+			if !p.all && len(p.sec.Tasks) > 0 {
+				p.show(p.q + 1)
 			}
+			return p, nil
+		case "left", "h", "p", "shift+tab":
+			if !p.all && len(p.sec.Tasks) > 0 {
+				p.show(p.q - 1)
+			}
+			return p, nil
+		case "a":
+			if len(p.sec.Tasks) > 0 {
+				p.all = !p.all
+				p.vp.SetContent(p.content())
+				p.vp.GotoTop()
+			}
+			return p, nil
 		case "g", "home":
 			p.vp.GotoTop()
 			return p, nil
@@ -387,5 +537,22 @@ func (p *paneModel) View() string {
 	if !p.ready {
 		return ""
 	}
+	if p.checking {
+		// the whole pane, so it is obvious the check is running
+		secs := int(time.Since(p.since).Seconds())
+		body := lipgloss.JoinVertical(lipgloss.Center,
+			p.spin.View()+"  "+sBold.Render("Checking your work…"),
+			sMuted.Render(p.sec.Num+" "+p.sec.Title), "", sFaint.Render(fmt.Sprintf("%ds", secs)))
+		return lipgloss.Place(p.vp.Width, p.vp.Height+1, lipgloss.Center, lipgloss.Center, body)
+	}
 	return p.vp.View() + "\n" + p.footer()
+}
+
+// awsRegion is the one region the AWS course's checker looks in (runner.sh REGION).
+const awsRegion = "us-east-1"
+
+// regionReminder: build in the region the checker reads, or a finished task stays ✘.
+func regionReminder() string {
+	return sAmber.Render("Region: ") + sBold.Render("US East (N. Virginia) - "+awsRegion) +
+		sMuted.Render(". Pick it top right in the AWS console - the checker only looks there.")
 }

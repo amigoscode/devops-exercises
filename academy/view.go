@@ -25,6 +25,11 @@ func (m *model) View() string {
 	} else {
 		v = m.viewExercise()
 	}
+	// Only once it has run a moment: a quick job (opening a sandbox that is ready)
+	// would otherwise flash the loading screen on and off.
+	if m.busy && time.Since(m.busySince) > 300*time.Millisecond {
+		v = m.loadingView()
+	}
 	v = fit(v, m.w, m.h)
 	if m.help {
 		v = overlay(v, m.helpBox(), m.w, m.h)
@@ -33,6 +38,21 @@ func (m *model) View() string {
 		v = overlay(v, m.confirmView(), m.w, m.h)
 	}
 	return v
+}
+
+// loadingView takes the whole screen while something runs, so nobody wonders whether
+// the app is doing anything (or presses keys into it).
+func (m *model) loadingView() string {
+	lines := []string{Logo(), "", m.spin.View() + "  " + sBold.Render(m.status+"…")}
+	if s := m.busySec; s != nil {
+		lines = append(lines, sMuted.Render(s.Course.Title+"  ›  "+s.Num+" "+s.Title))
+	}
+	secs := int(time.Since(m.busySince).Seconds())
+	lines = append(lines, "", sFaint.Render(fmt.Sprintf("%ds", secs)))
+	if secs >= 10 {
+		lines = append(lines, sFaint.Render("Still working - the first time can take a minute or two."))
+	}
+	return lipgloss.Place(m.w, m.h, lipgloss.Center, lipgloss.Center, lipgloss.JoinVertical(lipgloss.Center, lines...))
 }
 
 // ---- shared chrome --------------------------------------------------------------
@@ -63,6 +83,8 @@ func (m *model) statusLine(idle string) string {
 	switch {
 	case m.busy:
 		return margin + m.spin.View() + " " + sViolet.Render(m.status+"…")
+	case m.bgCheck != nil:
+		return margin + m.spin.View() + " " + sViolet.Render("Checking "+m.bgCheck.Num+" "+m.bgCheck.Title+" in the background…")
 	case m.flash != "" && m.flashBad:
 		return margin + sRed.Render(m.flash)
 	case m.flash != "":
@@ -124,8 +146,8 @@ func (m *model) viewBrowse() string {
 	if H >= 34 {
 		step := func(n, txt string) string { return sPill.Render(n) + " " + sText.Render(txt) }
 		arrow := sFaint.Render("  ─▶  ")
-		strip = []string{"", margin + step("1", "Pick a section") + arrow + step("2", "Read the questions") + arrow +
-			step("3", "enter: do them in a real sandbox") + arrow + step("4", "exit: checked instantly")}
+		strip = []string{"", margin + step("1", "Pick a section") + arrow + step("2", "enter: a terminal, questions beside it") + arrow +
+			step("3", "type check as you go") + arrow + step("4", "exit: progress saved")}
 	}
 
 	// columns
@@ -138,7 +160,7 @@ func (m *model) viewBrowse() string {
 		// but leaving the section list most of the screen
 		need := 0
 		for _, c := range m.courses {
-			need = max(need, lipgloss.Width(c.Title)+18)
+			need = max(need, lipgloss.Width(c.Title)+26) // marker, icon, number, bar, count, borders
 		}
 		cw := min(max(cardW/3+4, need), cardW*2/5+4)
 		sw := cardW - cw - 1
@@ -160,43 +182,57 @@ func (m *model) viewBrowse() string {
 	} else {
 		s := c.Sections[m.sectionIx]
 		idle = sMuted.Render("Press ") + sBold.Render("enter") + sMuted.Render(" to start ") + sText.Render(s.Num+" "+s.Title)
-		hints = []string{keyHint("↑↓", "choose section"), keyHint("enter", "start"), keyHint("← / esc", "courses"), keyHint("c", "continue"), keyHint("?", "help"), keyHint("q", "quit")}
+		hints = []string{keyHint("↑↓", "choose section"), keyHint("enter", "start"), keyHint("i", "questions"), keyHint("← / esc", "courses"), keyHint("c", "continue"), keyHint("?", "help"), keyHint("q", "quit")}
 	}
 	return stick(body, m.statusLine(idle)+"\n"+m.footer(hints...), H)
 }
 
-// courseList groups the courses under their track (DevOps, Git, SQL) and scrolls
-// to keep the highlighted course in view on short terminals.
+// courseList: the courses you have started on top, then every course under its
+// track (DevOps split into Linux, Containers and Cloud), each with its status and
+// a small progress bar. Scrolls to keep the highlighted course in view.
 func (m *model) courseList(w, h int) string {
 	var rows []string
 	selRow := 0
-	for i, c := range m.courses {
-		if i == 0 || c.Track != m.courses[i-1].Track {
-			if i > 0 {
-				rows = append(rows, "")
-			}
-			td, tt := 0, 0
-			for _, x := range m.courses {
-				if x.Track == c.Track {
-					d, t := m.courseCounts(x)
-					td, tt = td+d, tt+t
-				}
-			}
-			rows = append(rows, spread(sBrand.Render(strings.ToUpper(c.TrackTitle)), sFaint.Render(fmt.Sprintf("%d/%d", td, tt)), w))
+	cur := m.curCourseRow()
+	for i, r := range m.courseRows() {
+		switch {
+		case r.blank:
+			rows = append(rows, "")
+			continue
+		case r.heading != "":
+			rows = append(rows, spread(sBrand.Render(r.heading), sFaint.Render(r.count), w))
+			continue
+		case r.group != "":
+			rows = append(rows, " "+sMuted.Render(r.group))
+			continue
 		}
+		c := m.courses[r.c]
 		d, t := m.courseCounts(c)
-		sel := i == m.courseIx
-		marker, num, title := "  ", sFaint.Render(c.Num), sText.Render(c.Title)
+		sel := i == cur
+		marker, num, title := "  ", sFaint.Render(c.Num)+"  ", sText.Render(c.Title)
+		if r.top {
+			num = ""
+		}
 		if sel {
-			marker, num, title = sBrand.Render("▶ "), sBrand.Render(c.Num), sBold.Render(c.Title)
+			marker, title = sBrand.Render("▶ "), sBold.Render(c.Title)
+			if !r.top {
+				num = sBrand.Render(c.Num) + "  "
+			}
 			selRow = len(rows)
 		}
-		count := sMuted.Render(fmt.Sprintf("%d/%d", d, t))
-		if d == t {
-			count = sGreen.Render("✔ done")
+		icon := sFaint.Render("○")
+		switch m.courseStatus(c) {
+		case Done:
+			icon = sGreen.Render("✔")
+		case InProgress:
+			icon = sBrand.Render("◐")
 		}
-		left := marker + num + "  " + title
-		rows = append(rows, spread(truncateANSI(left, w-lipgloss.Width(count)-2), count, w))
+		right := Bar(d, t, 5) + " " + sMuted.Render(fmt.Sprintf("%d/%d", d, t))
+		if d == t {
+			right = sGreen.Render("✔ done")
+		}
+		left := marker + icon + " " + num + title
+		rows = append(rows, spread(truncateANSI(left, w-lipgloss.Width(right)-2), right, w))
 	}
 	if h > 0 && len(rows) > h {
 		start := min(max(selRow-h/2, 0), len(rows)-h)
@@ -315,108 +351,85 @@ func (m *model) viewExercise() string {
 	}
 	titleRow := spread(title, right, W)
 
-	// question list on top
+	// where you are: one mark per question, the one on screen in brackets; then
+	// that one question, with the rest of the screen to itself
 	boxW := W - 4
 	inner := boxW - 4
-	rows, selRow := m.questionRows(qs, inner)
+	var nav []string
+	if len(qs) == 0 {
+		msg := "Open-ended capstone - there is no checklist. Read the brief below, build it, and submit it in the Academy."
+		if s.Graded() {
+			msg = "The questions for this section are in the lesson below. Press v after you've worked through it."
+		}
+		nav = append(nav, margin+lipgloss.NewStyle().Foreground(cMuted).Width(boxW).Render(msg))
+	} else {
+		q := qs[min(m.q, len(qs)-1)]
+		pos := sBold.Render(fmt.Sprintf("Question %d of %d", min(m.q, len(qs)-1)+1, len(qs)))
+		if q.Tier > 0 {
+			pos += sFaint.Render("   ·   ") + tierLabel(s, q.Tier)
+		}
+		for _, l := range questionStrip(s, qs, sp, m.q, boxW) {
+			nav = append(nav, margin+" "+l)
+		}
+		nav = append(nav, margin+" "+truncateANSI(pos, boxW-1))
+	}
 	avail := H - 6 // topbar, gap, title, status, footer, + 1 spare
-	maxQ := max(3, avail*45/100)
-	qh := min(len(rows), maxQ)
-	if qh < 1 {
-		qh = 1
-	}
-	start := 0
-	if selRow >= qh {
-		start = selRow - qh + 1
-	}
-	if start+qh > len(rows) {
-		start = max(len(rows)-qh, 0)
-	}
-	visible := rows[start:min(start+qh, len(rows))]
-	qLabel := fmt.Sprintf("Questions  %d/%d", d, t)
-	if len(rows) > qh {
-		qLabel += fmt.Sprintf("  ·  %d-%d of %d lines", start+1, start+len(visible), len(rows))
-	}
-	if t == 0 {
-		qLabel = "Questions"
-	}
-	qBox := box(strings.Join(visible, "\n"), qLabel, boxW, qh+2, true)
-
-	// the selected question (or lesson / solution) underneath
-	detailH := avail - (qh + 2)
+	detailH := max(avail-len(nav)-1, 5)
 	m.syncViewport(inner, detailH-2)
 	label := m.paneLabel(qs)
 	if m.vp.TotalLineCount() > m.vp.Height {
 		label += fmt.Sprintf("  ·  %d%%  PgUp/PgDn", int(m.vp.ScrollPercent()*100))
 	}
-	dBox := box(m.vp.View(), label, boxW, detailH, false)
+	dBox := box(m.vp.View(), label, boxW, detailH, true)
 
 	return strings.Join([]string{
 		m.topBar(s.Course.Title, s.Num+" "+s.Title),
 		"",
 		titleRow,
-		indent(qBox, margin),
+		strings.Join(nav, "\n"),
 		indent(dBox, margin),
 		m.statusLine(m.exerciseIdle(sp)),
 		m.footer(m.exerciseHints(qs)...),
 	}, "\n")
 }
 
-// questionRows renders the list with tier headings and returns the selected row index.
-func (m *model) questionRows(qs []Task, w int) ([]string, int) {
-	s := m.sec
-	sp := m.prog.Peek(s.Key())
-	var rows []string
-	sel := 0
-	if len(qs) == 0 {
-		msg := "Open-ended capstone - there is no checklist. Read the brief below, build it, and submit it in the Academy."
-		if s.Graded() {
-			msg = "The questions for this section are in the lesson below. Press v after you've worked through it."
-		}
-		return []string{lipgloss.NewStyle().Foreground(cMuted).Width(w).Render(msg)}, 0
-	}
-	tier := -1
+// questionStrip is one mark per question - ✔ done, ✘ failing, ○ open, ◇/◆ drill -
+// with the one on screen in brackets and a gap between tiers, wrapped to w columns.
+// It shows where you are and what is left without listing every question.
+func questionStrip(s *Section, qs []Task, sp SectionProgress, cur, w int) []string {
+	var lines []string
+	line, tier := "", -1
 	for i, q := range qs {
-		if q.Tier != tier && q.Tier > 0 {
-			tier = q.Tier
-			rows = append(rows, tierLabel(s, tier))
-		}
-		if i == m.q {
-			sel = len(rows)
-		}
-		rows = append(rows, questionLine(q, sp, w, i == m.q))
-	}
-	return rows, sel
-}
-
-func questionLine(q Task, sp SectionProgress, w int, sel bool) string {
-	icon := sFaint.Render("○")
-	if q.Kind == "drill" {
-		icon = sFaint.Render("◇")
-		if sp.HasDrill(q.ID) {
+		icon := sFaint.Render("○")
+		switch {
+		case q.Kind == "drill" && sp.HasDrill(q.ID):
 			icon = sViolet.Render("◆")
-		}
-	} else {
-		switch sp.TaskState(q.ID) {
-		case 1:
+		case q.Kind == "drill":
+			icon = sFaint.Render("◇")
+		case sp.TaskState(q.ID) == 1:
 			icon = sGreen.Render("✔")
-		case -1:
+		case sp.TaskState(q.ID) == -1:
 			icon = sRed.Render("✘")
 		}
+		if i == cur {
+			icon = sBrand.Render("[") + icon + sBrand.Render("]")
+		} else {
+			icon = " " + icon + " "
+		}
+		if q.Tier != tier && i > 0 && line != "" {
+			icon = " " + icon
+		}
+		tier = q.Tier
+		if line != "" && lipgloss.Width(line)+lipgloss.Width(icon) > w {
+			lines, line = append(lines, line), strings.TrimLeft(icon, " ")
+			if i != cur {
+				line = " " + line
+			}
+			continue
+		}
+		line += icon
 	}
-	marker := "  "
-	id := sFaint.Render(padRight(q.ID, 4))
-	text := sText.Render(q.Text)
-	if sel {
-		marker = sBrand.Render("▶ ")
-		id = sBrand.Render(padRight(q.ID, 4))
-		text = sBold.Render(q.Text)
-	}
-	tag := ""
-	if q.Kind == "drill" {
-		tag = sFaint.Render("  drill")
-	}
-	return marker + icon + " " + id + " " + truncateANSI(text, w-9-lipgloss.Width(tag)) + tag
+	return append(lines, line)
 }
 
 func tierLabel(s *Section, n int) string {
@@ -503,7 +516,7 @@ func (m *model) questionDetail(q Task, w int) string {
 	sp := m.prog.Peek(s.Key())
 	wrap := lipgloss.NewStyle().Width(w - 4)
 	var out []string
-	rw := w
+	rw := w - 2 // glamour block quotes can run a column or two past the width they are given
 
 	if q.Kind == "drill" {
 		if sp.HasDrill(q.ID) {
@@ -523,7 +536,7 @@ func (m *model) questionDetail(q Task, w int) string {
 		}
 	} else {
 		if s.Course.AWS {
-			out = append(out, " "+sFaint.Render("○ Not checked yet - do it in the AWS console, then type check (or press v)."))
+			out = append(out, " "+sFaint.Render("○ Not checked yet - do it in the AWS console (region US East (N. Virginia), us-east-1), then type check (or press v)."))
 		} else {
 			out = append(out, " "+sFaint.Render("○ Not checked yet - do it in your sandbox, then type exit (or press v)."))
 		}
@@ -554,7 +567,7 @@ func (m *model) shellBanner(s *Section) string {
 		where = "a terminal wired to your real Docker"
 	}
 	if s.Course.AWS {
-		where = "a terminal for checking your AWS account. Build in the AWS console, type check here (sign in the checker once: type login)"
+		where = "a terminal for checking your AWS account. Build in the AWS console in US East (N. Virginia) - " + awsRegion + " - then type check here (sign in the checker once: type login)"
 	}
 	b = append(b, margin+sMuted.Render("You are in "+where+"."), "")
 	if len(s.Tasks) > 0 {

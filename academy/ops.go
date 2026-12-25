@@ -50,6 +50,30 @@ func (o *Ops) scratch() (string, error) {
 	return o.tmpDir, nil
 }
 
+// CheckFile is where a check run during a section's terminal session (the
+// terminal's `check`, or the questions pane) leaves its output, so leaving the
+// terminal can use it instead of checking all over again.
+func (o *Ops) CheckFile(s *Section) string {
+	dir, err := o.scratch()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "check-"+strings.NewReplacer("/", "_", "\\", "_").Replace(s.Key())+".txt")
+}
+
+// TakeCheck returns (and removes) the output of the last check made during the
+// session that just ended, if there was one with results in it.
+func (o *Ops) TakeCheck(s *Section) (string, bool) {
+	p := o.CheckFile(s)
+	if p == "" {
+		return "", false
+	}
+	b, err := os.ReadFile(p)
+	_ = os.Remove(p)
+	out := string(b)
+	return out, err == nil && strings.ContainsAny(out, "✅❌")
+}
+
 // Cleanup removes the private scratch dir. Called when the academy exits.
 func (o *Ops) Cleanup() {
 	if o.tmpDir != "" {
@@ -353,9 +377,13 @@ func (o *Ops) Shell(s *Section, banner string) *bannerCmd {
 		if cFile, err := o.writeScratch("commands.txt", "\n"+renderCommands(shellCommands(s, false))+"\n"); err == nil {
 			rcText += "commands() { cat " + shq(cFile) + "; }\n"
 		}
+		rcText += commandsHint(shellCommands(s, true))
 		switch {
 		case s.Verify != "":
-			rcText += "check() { COURSE_LAUNCHER=academy bash " + shq(filepath.Join(c.Dir, "runner.sh")) + " verify " + shq(s.Slug) + "; " + checkFooter + "; }\n"
+			// tee: the result is kept, so leaving needn't check again (see TakeCheck)
+			cf := o.CheckFile(s)
+			_ = os.Remove(cf)
+			rcText += "check() { COURSE_LAUNCHER=academy bash " + shq(filepath.Join(c.Dir, "runner.sh")) + " verify " + shq(s.Slug) + " 2>&1 | tee " + shq(cf) + "; " + checkFooter + "; }\n"
 		case s.SelfCheck != "":
 			base := ""
 			if o.InDocker {
@@ -372,7 +400,7 @@ func (o *Ops) Shell(s *Section, banner string) *bannerCmd {
 		// The lessons are written from the course folder (`cd sandbox/03-volumes/site`).
 		cmd.Dir = c.Dir
 		// BASH_SILENCE_DEPRECATION_WARNING: no "default shell is now zsh" notice on macOS.
-		cmd.Env = append(os.Environ(), "SB="+sb, "BASH_SILENCE_DEPRECATION_WARNING=1")
+		cmd.Env = append(os.Environ(), "SB="+sb, "BASH_SILENCE_DEPRECATION_WARNING=1", "AMIGOS_CHECK_FILE="+o.CheckFile(s))
 		return cmd
 	}
 
@@ -384,6 +412,7 @@ func (o *Ops) Shell(s *Section, banner string) *bannerCmd {
 	plainShell := wrap("docker", "exec", "-it", "-w", "/home/student/sandbox", name, "bash")
 	funcs := "questions() { cat /tmp/academy-questions.txt; }\n" +
 		"check() { ( cd ~/sandbox && bash /exercise/verify.sh ); " + checkFooter + "; }\n"
+	funcs += commandsHint([]shellCmd{{"check", ""}, {"questions", ""}, {"exit", ""}})
 	rc, err := o.writeScratch("sandbox.rc", "[ -f ~/.bashrc ] && . ~/.bashrc\n"+funcs)
 	if err != nil || qErr != nil {
 		return plainShell
@@ -526,4 +555,17 @@ func tail(s string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// commandsHint is bash rc that prints the terminal's commands on one dim line after
+// every command (not before the first prompt: the full list is printed then), so
+// they are always in view without scrolling up.
+func commandsHint(cmds []shellCmd) string {
+	var names []string
+	for _, c := range cmds {
+		names = append(names, c.name)
+	}
+	line := sFaint.Render("  commands: " + strings.Join(names, " · "))
+	return "__amigos_hint() { local rc=$?; [ -n \"$__amigos_shown\" ] && printf '%s\\n' " + shq(line) + "; __amigos_shown=1; return $rc; }\n" +
+		"PROMPT_COMMAND=\"__amigos_hint${PROMPT_COMMAND:+; $PROMPT_COMMAND}\"\n"
 }
