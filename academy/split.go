@@ -284,13 +284,13 @@ set -g pane-border-lines heavy
 // copyConf makes a mouse selection land on the system clipboard. With the mouse on,
 // tmux does the selecting, not the terminal, and a long line (like the AWS sign-in
 // link) is wrapped over several screen lines; tmux copies it back as one line.
-// set-clipboard hands it to terminals that take it (iTerm2, Ghostty, kitty, WezTerm,
+// set-clipboard (external: only tmux's own copies, never a program in a pane) hands it to terminals that take it (iTerm2, Ghostty, kitty, WezTerm,
 // Windows Terminal), and the clipboard tool covers the rest (macOS Terminal).
 func copyConf() string {
 	// The questions pane takes the mouse (for the wheel), so by default tmux hands a
 	// drag there to the app and nothing gets selected. Make a drag select text in
 	// either pane; clicks and the wheel still reach the app.
-	conf := "set -s set-clipboard on\n" +
+	conf := "set -s set-clipboard external\n" + // copy-mode copies reach the clipboard; programs in the panes cannot write to it
 		"bind -n MouseDrag1Pane if -F '#{pane_in_mode}' 'send -M' 'copy-mode -M'\n"
 	var tool string
 	switch {
