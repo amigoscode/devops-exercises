@@ -174,7 +174,14 @@ type Result struct {
 	Checks []Check
 	Pass   int
 	Fail   int
+	// SignedOut: the AWS checker had no session, so every check failed without
+	// looking at anything. Such a result says nothing about the work and is never
+	// saved over real progress.
+	SignedOut bool
 }
+
+// signedOutText is what lib/aws.sh (require_login) prints when it has no session.
+const signedOutText = "checker is not signed in to your AWS account"
 
 var (
 	ansiRe  = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
@@ -187,6 +194,7 @@ func StripANSI(s string) string { return ansiRe.ReplaceAllString(s, "") }
 // ParseResult reads the ✅ / ❌ lines every verify.sh prints.
 func ParseResult(out string) Result {
 	var r Result
+	r.SignedOut = strings.Contains(out, signedOutText)
 	for _, line := range strings.Split(StripANSI(out), "\n") {
 		if m := checkRe.FindStringSubmatch(line); m != nil {
 			c := Check{OK: m[1] == "✅", ID: m[2], Text: m[3]}
@@ -206,6 +214,9 @@ func ParseResult(out string) Result {
 }
 
 func (sp *SectionProgress) Apply(r Result, out string) (justCompleted bool) {
+	if r.SignedOut {
+		return false // keep what was there (see Result.SignedOut)
+	}
 	sp.Started = true
 	sp.LastOutput = strings.TrimSpace(StripANSI(out))
 	sp.LastVerified = time.Now().Format(time.RFC3339)

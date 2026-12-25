@@ -61,6 +61,16 @@ func (o *Ops) CheckFile(s *Section) string {
 	return filepath.Join(dir, "check-"+strings.NewReplacer("/", "_", "\\", "_").Replace(s.Key())+".txt")
 }
 
+// FocusFile holds the ID of the question the questions pane is showing, so the
+// terminal's `check` can lead with that one (see checkView).
+func (o *Ops) FocusFile(s *Section) string {
+	dir, err := o.scratch()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "focus-"+strings.NewReplacer("/", "_", "\\", "_").Replace(s.Key())+".txt")
+}
+
 // TakeCheck returns (and removes) the output of the last check made during the
 // session that just ended, if there was one with results in it.
 func (o *Ops) TakeCheck(s *Section) (string, bool) {
@@ -381,9 +391,19 @@ func (o *Ops) Shell(s *Section, banner string) *bannerCmd {
 		switch {
 		case s.Verify != "":
 			// tee: the result is kept, so leaving needn't check again (see TakeCheck)
-			cf := o.CheckFile(s)
+			// `check` leads with the question on screen in the pane and sums up the
+			// rest; `check --all` (or no pane) prints every check. Either way every
+			// check runs - they build on each other - and the result is saved.
+			cf, ff := o.CheckFile(s), o.FocusFile(s)
 			_ = os.Remove(cf)
-			rcText += "check() { COURSE_LAUNCHER=academy bash " + shq(filepath.Join(c.Dir, "runner.sh")) + " verify " + shq(s.Slug) + " 2>&1 | tee " + shq(cf) + "; " + checkFooter + "; }\n"
+			_ = os.Remove(ff)
+			verify := "COURSE_LAUNCHER=academy bash " + shq(filepath.Join(c.Dir, "runner.sh")) + " verify " + shq(s.Slug)
+			self, _ := os.Executable()
+			rcText += "check() {\n" +
+				"  if [ \"$1\" = --all ] || [ ! -s " + shq(ff) + " ]; then " + verify + " 2>&1 | tee " + shq(cf) + "\n" +
+				"  else printf '  Checking your work...\\r'; " + verify + " >" + shq(cf) + " 2>&1; printf '\\033[2K'; " +
+				shq(self) + " __check " + shq(cf) + " " + shq(ff) + "; fi\n" +
+				"  " + checkFooter + "\n}\n"
 		case s.SelfCheck != "":
 			base := ""
 			if o.InDocker {
@@ -400,7 +420,7 @@ func (o *Ops) Shell(s *Section, banner string) *bannerCmd {
 		// The lessons are written from the course folder (`cd sandbox/03-volumes/site`).
 		cmd.Dir = c.Dir
 		// BASH_SILENCE_DEPRECATION_WARNING: no "default shell is now zsh" notice on macOS.
-		cmd.Env = append(os.Environ(), "SB="+sb, "BASH_SILENCE_DEPRECATION_WARNING=1", "AMIGOS_CHECK_FILE="+o.CheckFile(s))
+		cmd.Env = append(os.Environ(), "SB="+sb, "BASH_SILENCE_DEPRECATION_WARNING=1", "AMIGOS_CHECK_FILE="+o.CheckFile(s), "AMIGOS_FOCUS_FILE="+o.FocusFile(s))
 		return cmd
 	}
 
@@ -568,4 +588,79 @@ func commandsHint(cmds []shellCmd) string {
 	line := sFaint.Render("  commands: " + strings.Join(names, " · "))
 	return "__amigos_hint() { local rc=$?; [ -n \"$__amigos_shown\" ] && printf '%s\\n' " + shq(line) + "; __amigos_shown=1; return $rc; }\n" +
 		"PROMPT_COMMAND=\"__amigos_hint${PROMPT_COMMAND:+; $PROMPT_COMMAND}\"\n"
+}
+
+// checkView prints a saved check (file) for the terminal's `check`: the question in
+// focus (its ID in focusFile) in full, then one line for the rest of the section.
+func checkView(file, focusFile string) int {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return fail("no check output: %v", err)
+	}
+	out := string(b)
+	f, _ := os.ReadFile(focusFile)
+	focus := strings.TrimSpace(string(f))
+	res := ParseResult(out)
+	if focus == "" || len(res.Checks) == 0 {
+		fmt.Print(out)
+		return 0
+	}
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	first, score := -1, len(lines)
+	for i, l := range lines {
+		plain := StripANSI(l)
+		if first < 0 && checkRe.MatchString(plain) {
+			first = i
+		}
+		if scoreRe.MatchString(plain) {
+			score = i
+		}
+	}
+	// what the checker said before the checks (signed out, wrong kind of account...)
+	for _, l := range lines[:max(first, 0)] {
+		fmt.Println(l)
+	}
+	shown := false
+	for _, c := range res.Checks {
+		if c.ID == focus {
+			mark := "✅"
+			if !c.OK {
+				mark = "❌"
+			}
+			fmt.Printf("  %s %s %s\n", mark, c.ID, c.Text)
+			shown = true
+		}
+	}
+	if !shown {
+		fmt.Println(sFaint.Render("  " + focus + " has nothing to check - it is a drill, or graded with the others below."))
+	}
+	var failing []string
+	for _, c := range res.Checks {
+		if !c.OK && c.ID != "" && !contains(failing, c.ID) {
+			failing = append(failing, c.ID)
+		}
+	}
+	total := res.Pass + res.Fail
+	sum := fmt.Sprintf("All checks: %d/%d pass", res.Pass, total)
+	if len(failing) > 0 {
+		sum += " · still ❌: " + strings.Join(failing, ", ")
+	} else if total > 0 {
+		sum += " ✔"
+	}
+	fmt.Println()
+	fmt.Println("  " + sum + sFaint.Render("   (check --all for details)"))
+	// and what it said after the score (the region reminder)
+	for _, l := range lines[min(score+1, len(lines)):] {
+		fmt.Println(l)
+	}
+	return 0
+}
+
+func contains(xs []string, x string) bool {
+	for _, y := range xs {
+		if y == x {
+			return true
+		}
+	}
+	return false
 }

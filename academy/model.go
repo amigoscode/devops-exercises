@@ -287,6 +287,10 @@ func (m *model) onOpDone(msg opDoneMsg) tea.Cmd {
 		}
 		sp := m.prog.Get(s.Key())
 		res := ParseResult(msg.out)
+		if res.SignedOut {
+			cmds = append(cmds, m.setFlash("The checker is not signed in - nothing was checked and your progress is kept. Open the section and type login.", true))
+			break
+		}
 		just := sp.Apply(res, msg.out)
 		m.prog.Last = s.Key()
 		_ = m.prog.Save()

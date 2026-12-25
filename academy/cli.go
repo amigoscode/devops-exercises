@@ -197,6 +197,11 @@ func runCLI(raw []string) int {
 			return 2
 		}
 		return runPane(args[1])
+	case "__check":
+		if len(args) < 3 {
+			return 2
+		}
+		return checkView(args[1], args[2])
 	case "help":
 		if len(args) > 1 {
 			if c, err := a.course(args[1]); err == nil {
@@ -579,6 +584,9 @@ func (a *cli) verify(s *Section) int {
 	res := ParseResult(out.String())
 	if len(res.Checks) == 0 && res.Pass == 0 && res.Fail == 0 {
 		return fail("the grader could not run - see the output above")
+	}
+	if res.SignedOut {
+		return 1 // the checker said so above; progress is left as it was
 	}
 	sp := a.prog.Get(s.Key())
 	just := sp.Apply(res, out.String())

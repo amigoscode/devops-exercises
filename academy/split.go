@@ -84,7 +84,7 @@ func (b *bannerCmd) viewerCmd() (string, error) {
 		parts = append(parts, shq(kv))
 	}
 	for _, kv := range b.Cmd.Env {
-		if strings.HasPrefix(kv, "AMIGOS_CHECK_FILE=") {
+		if strings.HasPrefix(kv, "AMIGOS_CHECK_FILE=") || strings.HasPrefix(kv, "AMIGOS_FOCUS_FILE=") {
 			parts = append(parts, shq(kv))
 		}
 	}
@@ -116,6 +116,10 @@ func shellCommands(s *Section, split bool) []shellCmd {
 		check, questions = ":check", ":questions"
 	}
 	out := []shellCmd{{check, "grade your work - as often as you like"}}
+	if split && c.Kind == KindHost && s.Verify != "" {
+		out = []shellCmd{{check, "check your work: the question on the right, then a line for the rest"},
+			{check + " --all", "every check in full"}}
+	}
 	if !split {
 		out = append(out, shellCmd{questions, "show the questions again"})
 	}
@@ -145,9 +149,13 @@ func shellCommands(s *Section, split bool) []shellCmd {
 }
 
 func renderCommands(cmds []shellCmd) string {
+	w := 11
+	for _, c := range cmds {
+		w = max(w, len(c.name)+2)
+	}
 	var lines []string
 	for _, c := range cmds {
-		lines = append(lines, margin+sBold.Render(padRight(c.name, 11))+sMuted.Render(c.what))
+		lines = append(lines, margin+sBold.Render(padRight(c.name, w))+sMuted.Render(c.what))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -327,9 +335,11 @@ type paneModel struct {
 	note     string
 	spin     spinner.Model
 	since    time.Time
-	q        int  // the question on screen
-	all      bool // every question in one scroll instead of one at a time
-	started  bool // q has been set to the first open question
+	q        int       // the question on screen
+	all      bool      // every question in one scroll instead of one at a time
+	started  bool      // q has been set to the first open question
+	focused  string    // the question ID last written to AMIGOS_FOCUS_FILE
+	seen     time.Time // when the check file last changed (a check in the terminal)
 }
 
 type paneCheckedMsg struct {
@@ -363,7 +373,47 @@ func runPane(key string) int {
 	return 0
 }
 
-func (p *paneModel) Init() tea.Cmd { return nil }
+type paneTickMsg struct{}
+
+func paneTick() tea.Cmd {
+	return tea.Tick(time.Second, func(time.Time) tea.Msg { return paneTickMsg{} })
+}
+
+// Init starts watching the check file: a `check` typed in the terminal ticks the
+// questions here within a second.
+func (p *paneModel) Init() tea.Cmd { return paneTick() }
+
+// pickUpCheck applies a check made in the terminal, if there is a new one.
+func (p *paneModel) pickUpCheck() bool {
+	f := os.Getenv("AMIGOS_CHECK_FILE")
+	if f == "" {
+		return false
+	}
+	st, err := os.Stat(f)
+	if err != nil || !st.ModTime().After(p.seen) {
+		return false
+	}
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return false
+	}
+	res := ParseResult(string(b))
+	if len(res.Checks) == 0 {
+		return false // still being written, or no results
+	}
+	p.seen = st.ModTime()
+	if res.SignedOut {
+		p.note = sRed.Render("Not signed in - type login (progress kept)")
+		return true
+	}
+	p.a.prog.Get(p.sec.Key()).Apply(res, string(b))
+	mark := sGreen.Render("✔")
+	if res.Fail > 0 {
+		mark = sBrand.Render("›")
+	}
+	p.note = fmt.Sprintf("%s %d/%d checks pass", mark, res.Pass, res.Pass+res.Fail)
+	return true
+}
 
 // model is a throwaway main-screen model for this section, to reuse its rendering.
 func (p *paneModel) model() *model {
@@ -383,6 +433,11 @@ func (p *paneModel) content() string {
 	}
 	p.q = min(max(p.q, 0), len(qs)-1)
 	q := qs[p.q]
+	if f := os.Getenv("AMIGOS_FOCUS_FILE"); f != "" && q.ID != p.focused { // for the terminal's `check`
+		if os.WriteFile(f, []byte(q.ID), 0o644) == nil {
+			p.focused = q.ID
+		}
+	}
 	w := p.vp.Width
 
 	head := " " + sBold.Render(p.sec.Num+" "+p.sec.Title)
@@ -455,6 +510,13 @@ func (p *paneModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		p.vp.SetContent(p.content())
 		return p, nil
+	case paneTickMsg:
+		if p.ready && !p.checking && p.pickUpCheck() {
+			off := p.vp.YOffset
+			p.vp.SetContent(p.content())
+			p.vp.SetYOffset(off)
+		}
+		return p, paneTick()
 	case spinner.TickMsg:
 		if !p.checking {
 			return p, nil
@@ -470,12 +532,18 @@ func (p *paneModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			p.note = sRed.Render("Not started yet")
 		case msg.err != nil:
 			p.note = sRed.Render("✘ " + strings.SplitN(msg.err.Error(), "\n", 2)[0])
+		case res.SignedOut:
+			p.note = sRed.Render("Not signed in - type login (progress kept)")
 		case res.Pass+res.Fail == 0:
 			p.note = sMuted.Render("No result - see the check in the left pane")
 		default:
 			p.a.prog.Get(p.sec.Key()).Apply(res, msg.out)
 			if f := os.Getenv("AMIGOS_CHECK_FILE"); f != "" { // leaving the terminal uses it
-				_ = os.WriteFile(f, []byte(msg.out), 0o644)
+				if os.WriteFile(f, []byte(msg.out), 0o644) == nil {
+					if st, err := os.Stat(f); err == nil {
+						p.seen = st.ModTime()
+					}
+				}
 			}
 			mark := sGreen.Render("✔")
 			if res.Fail > 0 {
